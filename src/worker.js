@@ -208,10 +208,10 @@ async function route(req, env) {
   if (p === '/api/place-media' && m === 'GET') {            // v0.9: place name -> a freely licensed photo + Wikipedia page (Wikipedia zh/ja/en; only the typed place name is sent; logged-in users only)
     const q = (url.searchParams.get('q') || '').trim().slice(0, 120); if (q.length < 2) return bad('請輸入地點名稱');
     for (const lang of ['zh', 'ja', 'en']) {
-      const r = await fetch('https://' + lang + '.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&prop=pageimages%7Cinfo&inprop=url&piprop=thumbnail&pithumbsize=960&redirects=1&gsrsearch=' + encodeURIComponent(q), { headers: { 'user-agent': 'trip-app-media/1.0 (family trip planner)', accept: 'application/json' } }).catch(() => null);
+      const r = await fetch('https://' + lang + '.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&prop=pageimages%7Cinfo&inprop=url&piprop=thumbnail&pithumbsize=1920&redirects=1&gsrsearch=' + encodeURIComponent(q), { headers: { 'user-agent': 'trip-app-media/1.0 (family trip planner)', accept: 'application/json' } }).catch(() => null);
       if (!r || !r.ok) continue;
       const j = await r.json().catch(() => null), pg = j && j.query && j.query.pages ? Object.values(j.query.pages)[0] : null;
-      if (pg && pg.thumbnail && /^https:\/\//.test(pg.thumbnail.source || '')) return json({ ok: true, image: pg.thumbnail.source, title: String(pg.title || '').slice(0, 90), page: /^https:\/\//.test(pg.fullurl || '') ? pg.fullurl : null, lang });
+      if (pg && pg.thumbnail && pg.thumbnail.width >= 1000 && /^https:\/\//.test(pg.thumbnail.source || '')) return json({ ok: true, image: pg.thumbnail.source, title: String(pg.title || '').slice(0, 90), page: /^https:\/\//.test(pg.fullurl || '') ? pg.fullurl : null, lang });
     }
     return json({ ok: true, image: null });
   }
