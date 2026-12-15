@@ -39,7 +39,7 @@ const admins = (env) => String(env.ADMIN_EMAILS || '').toLowerCase().split(',').
 // v0.13: somebody who is not a member asks for a code -> remembered as a pending request and the admins get one e-mail (at most once a day per person, 10 a day overall);
 // the admin approves / denies it in 設定.  The login form still answers the same either way.
 // v0.17: banks whose posted rates are collected (add a bank = a parser in scripts/fetch_rates.mjs + a line here)
-const BANKS = [{ id: 'bot', name: '臺灣銀行' }, { id: 'esun', name: '玉山銀行' }];
+const BANKS = [{ id: 'bot', name: '臺灣銀行' }, { id: 'esun', name: '玉山銀行' }, { id: 'ctbc', name: '中國信託' }, { id: 'hncb', name: '華南銀行' }, { id: 'cathay', name: '國泰世華' }, { id: 'fubon', name: '台北富邦' }, { id: 'mega', name: '兆豐銀行' }];
 const RATE_FIELDS = ['cash_buy', 'cash_sell', 'spot_buy', 'spot_sell', 'app_sell'];
 // v0.15: calendar feed (ICS) of one trip, fetched with an unguessable token (no login: calendar apps cannot log in).  Only title / time / place / address / link / note -
 //   never phone numbers, booking numbers or costs.
