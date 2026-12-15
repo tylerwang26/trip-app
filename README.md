@@ -1,7 +1,7 @@
 # trip-app (旅遊管理)
 
 A small shared trip planner on Cloudflare Workers + D1 + R2: several trips, flights / hotels / spots / transport / documents / costs, family members log in with an emailed 6-digit code and can edit together.
-Also: per-user home, suggested home <-> airport <-> first/last stop legs with a transport mode per leg (default Uber, walk when very close, plane across the sea, boat between islands on dive trips), in-app PDF viewer (pdf.js), thumbnails, and a public tokenised route endpoint used by a fog-map viewer.
+Also: "補齊座標" (looks up missing coordinates, you confirm) and "匯出旅遊手冊" (printable booklet for any trip); per-user home, suggested home <-> airport <-> first/last stop legs with a transport mode per leg (default Uber, walk when very close, plane across the sea, boat between islands on dive trips), in-app PDF viewer (pdf.js), thumbnails, and a public tokenised route endpoint used by a fog-map viewer.
 
 ## Set up
 1. `npm install`, then `npx wrangler d1 create trip-app` and `npx wrangler r2 bucket create trip-app-files`.

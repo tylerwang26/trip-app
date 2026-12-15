@@ -419,7 +419,7 @@ function setTab(d) {
     '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="home1">' + ic('pencil') + (S.home ? '修改位置' : '設定位置') + '</button>' + (S.home ? '<button class="btn danger" id="home0">清除</button>' : '') + '</div></div>';
   h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">成員（可用 email 登入）</b>' + d.members.map(function (m) { return '<div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span style="min-width:0;word-break:break-all">' + esc(m.email) + '<span class="tag" style="margin-left:6px">' + (m.role === 'owner' ? '擁有者' : m.role === 'editor' ? '可編輯' : '唯讀') + '</span></span>' + (own && m.role !== 'owner' ? '<button class="ib" data-rm="' + esc(m.email) + '" title="移除" aria-label="移除">' + ic('x') + '</button>' : '') + '</div>'; }).join('') +
     (own ? '<div style="margin-top:12px"><button class="btn" id="addm">' + ic('plus') + '邀請家人</button></div>' : '') + '</div>';
-  h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">匯入／匯出</b><div class="sub">匯出的 JSON 可備份，或在別的旅程匯入。</div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exp">匯出 JSON</button>' + (canEdit() ? '<button class="btn" id="imp2">匯入到這趟旅程</button>' : '') + '</div></div>';
+  h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">匯入／匯出</b><div class="sub">匯出的 JSON 可備份，或在別的旅程匯入。旅遊手冊會開新視窗，可列印或存成 PDF。</div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exp">匯出 JSON</button><button class="btn" id="booklet">' + ic('file') + '匯出旅遊手冊</button>' + (canEdit() ? '<button class="btn" id="imp2">匯入到這趟旅程</button><button class="btn" id="geo">' + ic('map') + '補齊座標</button>' : '') + '</div></div>';
   h += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="lo2">' + ic('out') + '登出</button>' + (own ? '<button class="btn danger" id="del">' + ic('trash') + '刪除旅程</button>' : '') + '</div>';
   setWire = function (app) {
     var q = function (s) { return app.querySelector(s); }, id = S.tripId;
@@ -434,6 +434,8 @@ function setTab(d) {
     Array.prototype.forEach.call(app.querySelectorAll('[data-rm]'), function (b) { b.onclick = function () { if (confirm('移除 ' + b.getAttribute('data-rm') + '？')) api('DELETE', '/api/trips/' + id + '/members/' + encodeURIComponent(b.getAttribute('data-rm'))).then(reload).catch(function (e) { toast(e.message); }); }; });
     q('#exp').onclick = function () { api('GET', '/api/trips/' + id + '/export').then(function (j) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })); a.download = (t.name || 'trip').replace(/[^\w一-鿿-]+/g, '_') + '.json'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }).catch(function (e) { toast(e.message); }); };
     if (q('#imp2')) q('#imp2').onclick = function () { importForm(id); };
+    if (q('#geo')) q('#geo').onclick = fillCoords;
+    q('#booklet').onclick = exportBooklet;
     q('#lo2').onclick = function () { api('POST', '/api/auth/logout').then(function () { S.me = null; S.tripId = null; S.d = null; S.trips = null; render(); }); };
     if (q('#del')) q('#del').onclick = function () { if (confirm('刪除整趟旅程「' + t.name + '」？所有行程、文件、檔案與費用都會消失，無法復原。') && confirm('再確認一次：真的要刪除嗎？')) api('DELETE', '/api/trips/' + id).then(function () { S.tripId = null; S.d = null; loadTrips(); }).catch(function (e) { toast(e.message); }); };
   };
@@ -482,6 +484,77 @@ function pdfViewer(id, name) {
     .then(function (lib) { return fetch('/api/files/' + id, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('下載失敗'); return r.arrayBuffer(); }).then(function (buf) { return lib.getDocument({ data: buf }).promise; }); })
     .then(function (d) { doc = d; draw(); })
     .catch(function (e) { o.body.innerHTML = '<div class="vn">無法在 App 內顯示這個 PDF（' + esc(e.message) + '）。<br><br><a class="btn primary" href="/api/files/' + id + '" target="_blank" rel="noopener">改用瀏覽器開啟</a></div>'; });
+}
+
+/* ---------- 補齊座標 (v0.6): look up the places that have no coordinates yet, let the user confirm, then save ---------- */
+function fillCoords() {
+  var d = S.d, todo = d.items.filter(function (i) { return i.lat == null && ['doc', 'todo', 'transport'].indexOf(i.kind) < 0 && (i.address || i.place || i.title); }).slice(0, 30);
+  if (!todo.length) { toast('每個項目都已經有座標了'); return; }
+  var q = function (it) { return String(it.address || it.place || it.title).replace(/[（(].*?[）)]/g, ' ').replace(/[「」]/g, ' ').replace(/\s+/g, ' ').trim(); };
+  var el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = '<div class="sheet glass glass2" role="dialog" aria-label="補齊座標"><div class="hd"><span>補齊座標</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="bd" style="grid-template-columns:1fr"><div class="sub" id="gst">查詢中…（每秒查一筆，共 ' + todo.length + ' 筆）</div><div id="grows" style="display:grid;gap:12px"></div></div><div class="err" style="padding:0 18px"></div><div class="ft"><button class="btn primary" id="gok" disabled>儲存勾選的</button><button class="btn" data-x>關閉</button></div></div>';
+  document.body.appendChild(el);
+  var alive = true, close = function () { alive = false; el.remove(); }, rows = [];
+  Array.prototype.forEach.call(el.querySelectorAll('[data-x]'), function (b) { b.onclick = close; });
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  (function run(i) {
+    if (!alive) return;
+    if (i >= todo.length) { $('#gst', el).textContent = rows.length ? '查到 ' + rows.length + ' 筆。請確認位置正確（可換候選或取消勾選），再按「儲存勾選的」。' : '都查不到。請在項目編輯表單填入更明確的地址，或直接填座標。'; $('#gok', el).disabled = !rows.length; return; }
+    var it = todo[i]; $('#gst', el).textContent = '查詢中… ' + (i + 1) + ' / ' + todo.length + '：' + it.title;
+    api('GET', '/api/geocode?q=' + encodeURIComponent(q(it))).then(function (r) {
+      if (!alive || !r.results.length) return;
+      var n = rows.length; rows.push({ it: it, c: r.results });
+      var div = document.createElement('div'); div.className = 'card'; div.style.margin = 0;
+      div.innerHTML = '<label style="display:flex;gap:10px;align-items:center;font-weight:800"><input type="checkbox" data-gc="' + n + '" checked style="width:22px;min-height:22px;flex:none"> ' + esc(it.title) + '</label>' +
+        '<select data-gs="' + n + '" style="margin-top:8px">' + r.results.map(function (x, k) { return '<option value="' + k + '">' + esc(x.label) + '</option>'; }).join('') + '</select>';
+      $('#grows', el).appendChild(div);
+    }).catch(function () {}).then(function () { return sleep(1100); }).then(function () { run(i + 1); });
+  })(0);
+  $('#gok', el).onclick = function () {
+    var b = this, picks = rows.map(function (r, n) { var c = el.querySelector('[data-gc="' + n + '"]'); return c && c.checked ? { id: r.it.id, c: r.c[Number(el.querySelector('[data-gs="' + n + '"]').value)] } : null; }).filter(Boolean);
+    if (!picks.length) { close(); return; } b.disabled = true;
+    picks.reduce(function (p, x) { return p.then(function () { return api('PATCH', '/api/items/' + x.id, { lat: x.c.lat, lon: x.c.lon }); }); }, Promise.resolve())
+      .then(function () { close(); toast('已補上 ' + picks.length + ' 個座標'); return reload(); }).catch(function (e) { $('.err', el).textContent = e.message; b.disabled = false; });
+  };
+}
+
+/* ---------- 旅遊手冊 (v0.6): a printable page built from this trip's data, opened in a new window (print / save as PDF) ---------- */
+function exportBooklet() {
+  var d = S.d, t = d.trip, fx = {}; try { fx = JSON.parse(t.fx || '{}'); } catch (e) {}
+  var O = location.origin, days = [], byDay = {}, undated = [];
+  d.items.forEach(function (it) { if (['doc', 'todo'].indexOf(it.kind) >= 0) return; if (!it.date) { undated.push(it); return; } (byDay[it.date] = byDay[it.date] || []).push(it); if (days.indexOf(it.date) < 0) days.push(it.date); });
+  if (t.start_date && t.end_date) for (var x = t.start_date, n = 0; x <= t.end_date && n < 120; x = addDays(x, 1), n++) if (days.indexOf(x) < 0) days.push(x);
+  days.sort();
+  var row = function (it) {
+    var when = (it.time ? it.time + (it.end_time ? '–' + it.end_time : '') : ''), bits = [];
+    if (it.place && it.place !== it.title) bits.push(it.place); if (it.address) bits.push(it.address); if (it.phone) bits.push('電話 ' + it.phone); if (it.ref) bits.push('代號 ' + it.ref);
+    return '<div class="it"><div class="tm">' + esc(when) + '</div><div class="bd"><b>' + (it.kind === 'flight' || it.kind === 'transport' ? '【' + MODE[modeOf(it)].n + '】' : '') + esc(it.title) + '</b>' + (bits.length ? '<div class="s">' + esc(bits.join('　')) + '</div>' : '') + (it.note ? '<div class="s">' + esc(it.note) + '</div>' : '') + '</div>' +
+      (it.image_id ? '<img src="' + O + '/api/files/' + it.image_id + '" alt="">' : '') + '</div>';
+  };
+  var docs = d.items.filter(function (i) { return i.kind === 'doc' || i.kind === 'todo'; });
+  var sums = {}; d.expenses.forEach(function (e) { sums[e.currency] = (sums[e.currency] || 0) + e.amount; });
+  var html = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t.name) + ' 旅遊手冊</title><style>' +
+    '@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;font:15px/1.65 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:#1b1d24;background:#fff}.w{max-width:780px;margin:0 auto;padding:24px 18px 60px}' +
+    '.cover{padding:36px 0 22px;border-bottom:3px solid #3f5ae6;margin-bottom:8px}.cover h1{margin:0 0 6px;font-size:34px;line-height:1.25}.cover p{margin:2px 0;color:#4b5160;font-size:16px}' +
+    'h2{margin:26px 0 8px;font-size:21px;padding-bottom:4px;border-bottom:1.5px solid #d5d9e6;break-after:avoid}h2 small{font-size:14px;color:#5f6572;font-weight:500;margin-left:8px}' +
+    '.it{display:flex;gap:12px;padding:9px 0;border-bottom:1px dashed #d5d9e6;break-inside:avoid}.tm{width:84px;flex:none;color:#3f5ae6;font-weight:700;font-variant-numeric:tabular-nums}.bd{flex:1;min-width:0}.bd b{font-size:16px}.s{color:#4b5160;font-size:13.5px;white-space:pre-wrap;word-break:break-word}.it img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none}' +
+    'ul{margin:6px 0;padding-left:22px}li{margin:3px 0}.bar{position:sticky;top:0;background:#fff;border-bottom:1px solid #d5d9e6;padding:10px 18px;display:flex;gap:10px;align-items:center;z-index:5}.bar button{font:inherit;border:0;border-radius:999px;background:#3f5ae6;color:#fff;padding:9px 22px;font-weight:700;cursor:pointer}.bar span{color:#5f6572;font-size:13px}' +
+    '@media print{.bar{display:none}.w{padding:0}}</style></head><body><div class="bar"><button onclick="print()">列印／存成 PDF</button><span>在列印視窗選「另存為 PDF」即可</span></div><div class="w">' +
+    '<div class="cover"><h1>' + esc(t.name) + '</h1><p>' + esc(t.dest || '') + (t.start_date ? '　' + esc(t.start_date + ' ～ ' + t.end_date) : '') + '</p><p>' + t.travelers + ' 位旅客' + (d.members.length ? '・成員 ' + esc(d.members.map(function (m) { return m.email; }).join('、')) : '') + '</p></div>';
+  var fl = d.items.filter(function (i) { return i.kind === 'flight' || i.kind === 'hotel'; }).sort(function (a, b) { return (a.date || '').localeCompare(b.date || ''); });
+  if (fl.length) html += '<h2>機票與住宿</h2>' + fl.map(function (it) { return '<div class="it"><div class="tm">' + esc(it.date ? md(it.date) + (it.end_date ? '–' + md(it.end_date) : '') : '') + '</div><div class="bd"><b>' + esc(it.title) + '</b>' + (it.address ? '<div class="s">' + esc(it.address) + '</div>' : '') + (it.phone ? '<div class="s">電話 ' + esc(it.phone) + '</div>' : '') + (it.ref ? '<div class="s">代號 ' + esc(it.ref) + '</div>' : '') + '</div></div>'; }).join('');
+  days.forEach(function (day, i) {
+    var list = (byDay[day] || []).slice().sort(function (a, b) { return (a.time || '99:99').localeCompare(b.time || '99:99'); });
+    html += '<h2>Day ' + (i + 1) + '<small>' + esc(md(day) + '（' + wd(day) + '）') + '</small></h2>' + (list.length ? list.map(row).join('') : '<div class="s">尚無安排</div>');
+  });
+  if (undated.length) html += '<h2>未排日期</h2>' + undated.map(row).join('');
+  if (docs.length) html += '<h2>文件與待辦</h2><ul>' + docs.map(function (i) { return '<li>' + (i.status === 'done' ? '☑ ' : '☐ ') + esc(i.title) + (i.ref ? '（' + esc(i.ref) + '）' : '') + (i.note ? '<div class="s">' + esc(i.note) + '</div>' : '') + '</li>'; }).join('') + '</ul>';
+  if (d.expenses.length) html += '<h2>費用</h2><ul>' + Object.keys(sums).map(function (c) { return '<li>' + esc(c) + ' 小計：' + esc(money(sums[c])) + '</li>'; }).join('') + '</ul>';
+  if (t.note) html += '<h2>備註</h2><div class="s">' + esc(t.note) + '</div>';
+  html += '</div></body></html>';
+  var url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' })), w = window.open(url, '_blank');
+  if (!w) toast('瀏覽器擋掉了新視窗，請允許這個網站開啟彈出視窗');
+  setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
 }
 
 /* ---------- forms ---------- */
