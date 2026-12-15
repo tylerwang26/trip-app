@@ -36,6 +36,22 @@ async function sessionUser(req, env) {
   return r && r.expires > Date.now() ? String(r.email) : null;
 }
 const admins = (env) => String(env.ADMIN_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+// v0.13: somebody who is not a member asks for a code -> remembered as a pending request and the admins get one e-mail (at most once a day per person, 10 a day overall);
+// the admin approves / denies it in 設定.  The login form still answers the same either way.
+async function noteRequest(env, email, origin) {
+  const now = Date.now(), r = await env.DB.prepare('SELECT status, notified_at FROM access_requests WHERE email = ?').bind(email).first();
+  if (!r) await env.DB.prepare('INSERT INTO access_requests (email, status, first_at, last_at, count, notified_at) VALUES (?,?,?,?,1,0)').bind(email, 'pending', now, now).run();
+  else await env.DB.prepare("UPDATE access_requests SET last_at = ?, count = count + 1, status = CASE WHEN status = 'approved' THEN 'pending' ELSE status END WHERE email = ?").bind(now, email).run();
+  if (r && r.status === 'denied') return;
+  if (r && now - r.notified_at < 86400000) return;
+  const to = admins(env); if (!to.length || !env.RESEND_API_KEY) return;
+  if (!(await rate(env, 'notify', new Date().toISOString().slice(0, 10), 10))) return;
+  const res = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM || 'Trip <noreply@example.com>', to, subject: '旅遊管理：有新的登入申請',
+      text: email + ' 想登入旅遊管理，但還不是成員。\n到 ' + origin + ' → 設定 →「待審核申請」核准或拒絕。\n（同一個人 24 小時內只通知一次。）' }) }).catch(() => null);
+  if (res && res.ok) await env.DB.prepare('UPDATE access_requests SET notified_at = ? WHERE email = ?').bind(now, email).run();
+  else console.log('access request mail failed: ' + (res ? res.status : 'fetch'));
+}
 async function mayLogin(env, email) {
   if (admins(env).includes(email)) return true;
   return !!(await env.DB.prepare('SELECT 1 AS x FROM trip_members WHERE email = ? LIMIT 1').bind(email).first());
@@ -160,6 +176,7 @@ async function route(req, env) {
           text: '你的旅遊管理登入驗證碼是 ' + code + '，10 分鐘內有效。\n如果不是你本人要登入，請忽略這封信。' }) });
       if (!r.ok) { console.log('Resend failed: HTTP ' + r.status); return bad('驗證信寄不出去，請稍後再試', 502); }
     }
+    else await noteRequest(env, email, url.origin).catch((e) => console.log('noteRequest: ' + (e && e.message)));
     return json({ ok: true });
   }
   if (p === '/api/auth/verify' && m === 'POST') {
@@ -188,7 +205,24 @@ async function route(req, env) {
     return json({ ok: true, name: t.name, points: r.results }, 200, { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=60' });
   }
   const me = await sessionUser(req, env);
-  if (p === '/api/me') return me ? json({ ok: true, email: me }) : bad('login', 401);
+  if (p === '/api/me') return me ? json({ ok: true, email: me, admin: admins(env).includes(me) }) : bad('login', 401);
+  if (p === '/api/access-requests' && m === 'GET') {          // admins only: pending requests
+    if (!me) return bad('login', 401); if (!admins(env).includes(me)) return bad('forbidden', 403);
+    const r = await env.DB.prepare("SELECT email, first_at, last_at, count FROM access_requests WHERE status = 'pending' ORDER BY last_at DESC LIMIT 50").all();
+    return json({ ok: true, requests: r.results });
+  }
+  if (p === '/api/access-requests/decide' && m === 'POST') {   // admins only: {email, action: approve|deny, role: editor|viewer, trip_id}
+    if (!me) return bad('login', 401); if (!admins(env).includes(me)) return bad('forbidden', 403);
+    const b = await req.json().catch(() => ({})), email = String(b.email || '').trim().toLowerCase();
+    const row = await env.DB.prepare('SELECT status FROM access_requests WHERE email = ?').bind(email).first(); if (!row) return bad('找不到這個申請', 404);
+    if (b.action === 'deny') { await env.DB.prepare("UPDATE access_requests SET status = 'denied' WHERE email = ?").bind(email).run(); return json({ ok: true }); }
+    if (b.action !== 'approve') return bad('bad action');
+    const role = b.role === 'viewer' ? 'viewer' : 'editor', tid = String(b.trip_id || '');
+    const tr = await env.DB.prepare('SELECT t.id FROM trips t JOIN trip_members tm ON tm.trip_id = t.id WHERE t.id = ? AND tm.email = ? AND tm.role = ?').bind(tid, me, 'owner').first(); if (!tr) return bad('只有旅程的擁有者可以核准', 403);
+    await env.DB.prepare('INSERT INTO trip_members (trip_id, email, role, added_at) VALUES (?,?,?,?) ON CONFLICT(trip_id, email) DO UPDATE SET role = excluded.role').bind(tid, email, role, Date.now()).run();
+    await env.DB.prepare("UPDATE access_requests SET status = 'approved' WHERE email = ?").bind(email).run();
+    return json({ ok: true });
+  }
   if (!me) return bad('login', 401);
 
   // ---- my home (v0.4): one saved place per user, used to plan home <-> first/last stop transport ----

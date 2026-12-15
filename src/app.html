@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.11 2026-12-15 (v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.13 2026-12-15 (v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -503,7 +503,7 @@ function costTab(d) {
 function setTab(d) {
   var t = d.trip, fx = {}; try { fx = JSON.parse(t.fx || '{}'); } catch (e) {}
   var own = d.role === 'owner';
-  var h = '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">旅程資料</b><div class="sub">' + esc(t.name) + '・' + t.travelers + ' 人・主要幣別 ' + esc(t.currency) + '・匯率 ' + esc(Object.keys(fx).map(function (k) { return '1 ' + k + '＝' + fx[k] + ' ' + t.currency; }).join('、') || '尚未設定') + '</div>' + (t.note ? '<div class="sub" style="margin-top:6px">' + esc(t.note) + '</div>' : '') + (canEdit() ? '<div style="margin-top:10px"><button class="btn" id="etrip">' + ic('pencil') + '編輯旅程與匯率</button></div>' : '') + '</div>';
+  var h = (S.admin && own ? '<div class="card" id="areq" style="display:none"></div>' : '') + '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">旅程資料</b><div class="sub">' + esc(t.name) + '・' + t.travelers + ' 人・主要幣別 ' + esc(t.currency) + '・匯率 ' + esc(Object.keys(fx).map(function (k) { return '1 ' + k + '＝' + fx[k] + ' ' + t.currency; }).join('、') || '尚未設定') + '</div>' + (t.note ? '<div class="sub" style="margin-top:6px">' + esc(t.note) + '</div>' : '') + (canEdit() ? '<div style="margin-top:10px"><button class="btn" id="etrip">' + ic('pencil') + '編輯旅程與匯率</button></div>' : '') + '</div>';
   h += '<div class="card"><span class="mico" aria-hidden="true">' + ic('home') + '</span><b style="font-size:calc(var(--u)*18px);font-weight:800">我的家</b><div class="sub">每個人各自設定（只有你自己看得到）。匯入行程後，會用它補上家到機場、機場到第一個地點的交通建議。</div>' +
     '<div class="sub" style="margin-top:6px">' + (S.home ? '目前：' + esc(S.home.label || '') + '（' + S.home.lat.toFixed(4) + ', ' + S.home.lon.toFixed(4) + '）' : '尚未設定') + '</div>' +
     '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="home1">' + ic('pencil') + (S.home ? '修改位置' : '設定位置') + '</button>' + (S.home ? '<button class="btn danger" id="home0">清除</button>' : '') + '</div></div>';
@@ -527,6 +527,7 @@ function setTab(d) {
     if (q('#imp2')) q('#imp2').onclick = function () { importForm(id); };
     if (q('#geo')) q('#geo').onclick = fillCoords;
     if (q('#media')) q('#media').onclick = fillMedia;
+    if (q('#areq')) loadRequests();
     q('#booklet').onclick = exportBooklet;
     q('#lo2').onclick = function () { api('POST', '/api/auth/logout').then(function () { S.me = null; S.tripId = null; S.d = null; S.trips = null; render(); }); };
     if (q('#del')) q('#del').onclick = function () { if (confirm('刪除整趟旅程「' + t.name + '」？所有行程、清單、檔案與費用都會消失，無法復原。') && confirm('再確認一次：真的要刪除嗎？')) api('DELETE', '/api/trips/' + id).then(function () { S.tripId = null; S.d = null; loadTrips(); }).catch(function (e) { toast(e.message); }); };
@@ -609,6 +610,24 @@ function fillCoords() {
     picks.reduce(function (p, x) { return p.then(function () { return api('PATCH', '/api/items/' + x.id, { lat: x.c.lat, lon: x.c.lon }); }); }, Promise.resolve())
       .then(function () { close(); toast('已補上 ' + picks.length + ' 個座標'); return reload(); }).catch(function (e) { $('.err', el).textContent = e.message; b.disabled = false; });
   };
+}
+
+/* ---------- v0.13: 待審核的登入申請（只有管理者／旅程擁有者看得到） ---------- */
+function loadRequests() {
+  var box = $('#areq'); if (!box) return;
+  api('GET', '/api/access-requests').then(function (r) {
+    var L = r.requests || []; if (!L.length || !$('#areq')) return;
+    box.style.display = '';
+    box.innerHTML = '<b style="font-size:calc(var(--u)*18px);font-weight:800">待審核申請（' + L.length + '）</b><div class="sub">這些 email 想登入但還不是成員。核准後會加入目前這個旅程「' + esc(S.d.trip.name) + '」，對方再申請一次驗證碼就能登入。</div>' +
+      L.map(function (x, i) { return '<div class="card" style="margin:10px 0 0"><b>' + esc(x.email) + '</b><div class="sub">' + esc(new Date(x.last_at).toLocaleString('zh-TW')) + '・申請 ' + x.count + ' 次</div><div class="links"><button class="btn primary" data-ap="' + i + ':editor">核准為編輯者</button><button class="btn" data-ap="' + i + ':viewer">核准為檢視者</button><button class="btn" data-ap="' + i + ':deny">拒絕</button></div></div>'; }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ap]'), function (b) {
+      b.onclick = function () {
+        var p = b.getAttribute('data-ap').split(':'), x = L[Number(p[0])]; b.disabled = true;
+        api('POST', '/api/access-requests/decide', { email: x.email, action: p[1] === 'deny' ? 'deny' : 'approve', role: p[1], trip_id: S.tripId })
+          .then(function () { toast(p[1] === 'deny' ? '已拒絕 ' + x.email : '已核准 ' + x.email + '（' + (p[1] === 'viewer' ? '檢視者' : '編輯者') + '）'); return reload(); }).catch(function (e) { toast(e.message); b.disabled = false; });
+      };
+    });
+  }).catch(function () {});
 }
 
 /* ---------- v0.9: 補代表照片（維基百科自由授權照片＋該條目連結）。部落客連結要另外找，作法見 scripts/ENRICH-MEDIA.md ---------- */
@@ -752,7 +771,7 @@ function importForm(tripId) {
 function reload() { return api('GET', '/api/trips/' + S.tripId).then(function (d) { S.d = d; render(); }).catch(function (e) { if (e.message !== 'login') toast(e.message); }); }
 function openTrip(id) { S.tripId = id; S.d = null; S.tab = 'plan'; render(); return reload(); }
 function loadTrips() { S.trips = null; render(); return api('GET', '/api/trips').then(function (r) { S.trips = r.trips; render(); if (r.trips.length === 1 && !S.seen) { S.seen = 1; openTrip(r.trips[0].id); } }).catch(function () {}); }
-function boot() { api('GET', '/api/me').then(function (r) { S.me = r.email; api('GET', '/api/me/home').then(function (h) { S.home = h.home; if (S.d) render(); }).catch(function () {}); loadTrips(); }).catch(function () { S.me = null; render(); }); }
+function boot() { api('GET', '/api/me').then(function (r) { S.me = r.email; S.admin = !!r.admin; if (S.admin) api('GET', '/api/access-requests').then(function (q) { if (q.requests && q.requests.length) toast('有 ' + q.requests.length + ' 個待審核的登入申請：到某個旅程的「設定」處理', 9000); }).catch(function () {}); api('GET', '/api/me/home').then(function (h) { S.home = h.home; if (S.d) render(); }).catch(function () {}); loadTrips(); }).catch(function () { S.me = null; render(); }); }
 boot();
 </script>
 </body>
