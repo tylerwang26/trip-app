@@ -36,7 +36,7 @@ main{max-width:780px;margin:0 auto;padding:6px 14px calc(110px + env(safe-area-i
 .row .b{flex:1;min-width:0}.row .b b{font-weight:800;font-size:calc(var(--u)*18px);line-height:1.4}.sub{color:var(--sub);font-size:calc(var(--u)*15px);white-space:pre-wrap;word-break:break-word}
 .tag{display:inline-block;border-radius:999px;padding:0 10px;font-size:calc(var(--u)*13px);line-height:calc(var(--u)*23px);background:var(--well);color:var(--sub);margin-right:6px;vertical-align:2px;font-weight:600}
 .tag.booked{color:var(--ok)}.tag.todo{color:var(--warn)}.tag.done{color:var(--ok)}
-a{color:var(--accent);text-decoration:none;font-weight:600}.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+a{color:var(--accent);text-decoration:none;font-weight:600}.ebtm{margin-top:8px}.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .lk{display:inline-flex;align-items:center;gap:5px;height:calc(var(--u)*34px);padding:0 13px;border-radius:999px;background:var(--well);font-size:calc(var(--u)*14px);font-weight:700}
 .thumb{width:calc(var(--u)*78px);height:calc(var(--u)*78px);border-radius:14px;object-fit:cover;flex:none;cursor:zoom-in;display:block;box-shadow:0 0 0 1px var(--line);margin-top:8px}
 .row .t.th{width:calc(var(--u)*84px)}.lcol{flex:none;width:calc(var(--u)*78px)}.lcol .thumb{margin-top:2px}
@@ -358,7 +358,7 @@ function itemCard(it, showDate) {
   return '<div class="card"><div class="row">' + (th ? '<div class="lcol">' + th + '</div>' : '') + '<div class="b">' + modeIc(it) + '<span class="tag">' + KIND[it.kind] + '</span>' + (it.status ? '<span class="tag ' + it.status + '">' + ST[it.status] + '</span>' : '') + '<b>' + esc(it.title) + '</b>' +
     (when ? '<div class="sub">' + esc(when) + '</div>' : '') + (it.place && it.place !== it.title ? '<div class="sub">' + esc(it.place) + '</div>' : '') + (it.address ? '<div class="sub">' + esc(it.address) + '</div>' : '') +
     (it.ref ? '<div class="sub">代號：' + esc(it.ref) + '</div>' : '') + (it.cost != null ? '<div class="sub">費用：' + esc(money(it.cost, it.currency)) + '</div>' : '') + (it.note ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
-    (links ? '<div class="links">' + links + '</div>' : '') + '</div>' + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
+    (links ? '<div class="links">' + links + '</div>' : '') + (canEdit() ? '<div class="ebtm"><button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button></div>' : '') + '</div></div></div>';
 }
 function planTab(d) {
   var t = d.trip, days = [];
@@ -460,7 +460,7 @@ function docsTab(d) {
   return sg + l.map(function (it) {
     var done = it.status === 'done';
     return '<div class="card"><div class="row"><button class="chk ' + (done ? 'on' : '') + '" data-chk="' + it.id + '" title="切換完成" aria-label="切換完成">' + (done ? ic('check') : '') + '</button><div class="b"><b' + (done ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + esc(it.title) + '</b>' + (it.ref ? '<div class="sub">代號：' + esc(it.ref) + '</div>' : '') + (it.note ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
-      (it.url ? '<div class="links"><a class="lk" href="' + esc(it.url) + '" target="_blank" rel="noopener">開啟連結</a></div>' : '') + '</div>' + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
+      (it.url ? '<div class="links"><a class="lk" href="' + esc(it.url) + '" target="_blank" rel="noopener">開啟連結</a></div>' : '') + (canEdit() ? '<div class="ebtm"><button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button></div>' : '') + '</div></div></div>';
   }).join('') + filesBlock(d);
 }
 function costTab(d) {
