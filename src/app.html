@@ -260,7 +260,10 @@ function thumbOf(it) { var u = imgSrc(it); return u ? '<img class="thumb" loadin
 function imagesOf(it) { try { var a = JSON.parse(it.images || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function linksOf(it) { try { var a = JSON.parse(it.links || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function cleanQ(it) { return String(it.place && it.kind !== 'meal' ? it.place : it.title).replace(/[（(].*?[）)]/g, ' ').replace(/^(午餐|晚餐|早餐)[：:]/, '').replace(/[；;].*$/, '').replace(/\s+/g, ' ').trim(); }
-function refBtn(it) { return ['hotel', 'spot', 'meal'].indexOf(it.kind) >= 0 ? '<a class="lk" href="#" data-ref="' + it.id + '">' + ic('zin') + '圖片・推薦連結</a>' : ''; }
+var HUB_RE = /機場|空港|airport|[A-Z]{3}\b|港|碼頭|渡輪|ferry|harbou?r|port\b|車站|火車站|駅|站|station|terminal|轉運/i;
+function isHub(it) { return ['flight', 'transport'].indexOf(it.kind) >= 0 && (it.image_id || it.image_url || it.links || HUB_RE.test([it.place, it.address].join(' ')) || (it.kind === 'flight')); }
+function isMedia(it) { return ['hotel', 'spot', 'meal'].indexOf(it.kind) >= 0 || isHub(it); }
+function refBtn(it) { return isMedia(it) ? '<a class="lk" href="#" data-ref="' + it.id + '">' + ic('zin') + '圖片・推薦連結</a>' : ''; }
 // popup for one item: the photo (zoomable), the saved web / blogger links (Taiwanese bloggers first) and ready-made searches
 function itemViewer(it) {
   var q = cleanQ(it) + (S.d.trip.dest ? ' ' + S.d.trip.dest.split(/[・,，、]/)[0] : ''), L = linksOf(it), web = L.filter(function (x) { return x.k !== 'blog'; }), blog = L.filter(function (x) { return x.k === 'blog'; });
@@ -400,7 +403,7 @@ function planTab(d) {
       var it = e.it, label = it.kind === 'hotel' ? (e.out ? '退房' : '入住') + '：' : '';
       return '<div class="card"><div class="row"><div class="t' + (!e.out && imgSrc(it) ? ' th' : '') + '">' + esc(it.time || '') + (e.out ? '' : thumbOf(it)) + '</div><div class="b">' + modeIc(it) + '<span class="tag">' + KIND[it.kind] + '</span>' + (it.status ? '<span class="tag ' + it.status + '">' + ST[it.status] + '</span>' : '') + '<b>' + esc(label + it.title) + '</b>' +
         (it.time && it.end_time ? '<div class="sub">至 ' + esc(it.end_time) + '</div>' : '') + (it.note && !e.out ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
-        (['hotel', 'spot', 'meal'].indexOf(it.kind) >= 0 && (hasPlace(it) || !e.out) ? '<div class="links">' + mapLinks(it) + (e.out ? '' : refBtn(it)) + (it.phone ? '<a class="lk" href="tel:' + esc(it.phone.replace(/[^\d+]/g, '')) + '">' + esc(it.phone) + '</a>' : '') + '</div>' : '') + '</div>' +
+        (isMedia(it) && (hasPlace(it) || !e.out) ? '<div class="links">' + mapLinks(it) + (e.out ? '' : refBtn(it)) + (it.phone ? '<a class="lk" href="tel:' + esc(it.phone.replace(/[^\d+]/g, '')) + '">' + esc(it.phone) + '</a>' : '') + '</div>' : '') + '</div>' +
         (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>' +
         (function () { var nx = list[li + 1]; return nx && it.lat != null && nx.it.lat != null && nx.it.kind !== 'transport' && it.kind !== 'transport' ? connector(d, it, nx.it, day) : ''; })();
     }).join('') : '<div class="sub" style="padding:0 4px 6px">尚無安排</div>') + post;
@@ -610,7 +613,7 @@ function fillCoords() {
 
 /* ---------- v0.9: 補代表照片（維基百科自由授權照片＋該條目連結）。部落客連結要另外找，作法見 scripts/ENRICH-MEDIA.md ---------- */
 function fillMedia() {
-  var d = S.d, todo = d.items.filter(function (i) { return !i.image_id && !i.image_url && ['hotel', 'spot', 'meal'].indexOf(i.kind) >= 0; }).slice(0, 30);
+  var d = S.d, todo = d.items.filter(function (i) { return !i.image_id && !i.image_url && isMedia(i); }).slice(0, 30);
   if (!todo.length) { toast('每個項目都已經有圖片了'); return; }
   var el = document.createElement('div'); el.className = 'scrim';
   el.innerHTML = '<div class="sheet glass glass2" role="dialog" aria-label="補代表照片"><div class="hd"><span>補代表照片</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="sub" id="mst">準備中…</div><div id="mrows" style="display:grid;gap:8px;margin-top:8px"></div><div class="err"></div><div class="actions"><button class="btn primary" id="mok" disabled>儲存勾選的</button><button class="btn" data-x>關閉</button></div></div>';
