@@ -1375,7 +1375,7 @@ function openCalc(seed) {
       h += '<div><span>預估實拿</span><b style="font-size:calc(var(--u)*18px);color:var(--accent)">' + yen(ev.net) + homeOf(ev.net) + '</b></div>';
     } else h += '<div><span>若湊到門檻，今天這家店可退</span><b>' + yen(ev.sumTax) + homeOf(ev.sumTax) + '</b></div>';
     h += '</div>';
-    if (tf.basis === 'incl') h += '<div class="sub">提醒：標價 ' + yen(rule.min.amount) + ' 是含稅價，未稅只有約 ' + yen(Math.round(rule.min.amount / (1 + rate))) + '，不夠門檻。含稅價要約 ' + yen(TPTax.minIncl(rule, rate)) + '（' + tf.rate + '%）才夠。</div>';
+    if (tf.basis === 'incl') h += '<div class="sub">提醒：標價 ' + yen(rule.min.amount) + ' 是含稅價，未稅只有約 ' + yen(TPTax.parts(rule.min.amount, 'incl', rate).pre) + '，不夠門檻。含稅價要約 ' + yen(TPTax.minIncl(rule, rate)) + '（' + tf.rate + '%）才夠。</div>';
     h += '<div class="sub">稅額＝含稅價內含的消費稅（小數捨去）；退稅額匯率用上方選的銀行牌價；手續費預設 0%，依店家／退稅業者而異；實際以現場為準。</div>';
     box.innerHTML = h;
   }
