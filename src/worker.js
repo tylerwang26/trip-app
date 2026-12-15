@@ -38,6 +38,9 @@ async function sessionUser(req, env) {
 const admins = (env) => String(env.ADMIN_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
 // v0.13: somebody who is not a member asks for a code -> remembered as a pending request and the admins get one e-mail (at most once a day per person, 10 a day overall);
 // the admin approves / denies it in 設定.  The login form still answers the same either way.
+// v0.17: banks whose posted rates are collected (add a bank = a parser in scripts/fetch_rates.mjs + a line here)
+const BANKS = [{ id: 'bot', name: '臺灣銀行' }, { id: 'esun', name: '玉山銀行' }];
+const RATE_FIELDS = ['cash_buy', 'cash_sell', 'spot_buy', 'spot_sell', 'app_sell'];
 // v0.15: calendar feed (ICS) of one trip, fetched with an unguessable token (no login: calendar apps cannot log in).  Only title / time / place / address / link / note -
 //   never phone numbers, booking numbers or costs.
 const icsEsc = (t) => String(t == null ? '' : t).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
@@ -233,6 +236,21 @@ async function route(req, env) {
     return json({ ok: true }, 200, { 'set-cookie': setCookie('', 0) });
   }
 
+  if (p === '/api/rates/push' && m === 'POST') {          // v0.17: called by the daily collector on Tyler's PC, authenticated by the RATES_TOKEN secret
+    const tok = req.headers.get('x-rates-token') || '';
+    if (!env.RATES_TOKEN || tok.length !== env.RATES_TOKEN.length || (await sha(tok)) !== (await sha(env.RATES_TOKEN))) return bad('forbidden', 403);
+    const b = await req.json().catch(() => ({}));
+    if (!BANKS.some((x) => x.id === b.bank) || !b.rates || typeof b.rates !== 'object') return bad('bad body');
+    const upd = Number.isFinite(Number(b.updated)) && Number(b.updated) > 0 ? Number(b.updated) : Date.now(), st = [];
+    for (const [cur, r] of Object.entries(b.rates).slice(0, 80)) {
+      if (!/^[A-Z]{3}$/.test(cur) || !r || typeof r !== 'object') continue;
+      const v = RATE_FIELDS.map((f) => { const n = Number(r[f]); return Number.isFinite(n) && n > 0 ? n : null; });
+      if (v.every((x) => x === null)) continue;
+      st.push(env.DB.prepare('INSERT INTO bank_rates (bank, cur, cash_buy, cash_sell, spot_buy, spot_sell, app_sell, updated) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(bank, cur) DO UPDATE SET cash_buy=excluded.cash_buy, cash_sell=excluded.cash_sell, spot_buy=excluded.spot_buy, spot_sell=excluded.spot_sell, app_sell=excluded.app_sell, updated=excluded.updated').bind(b.bank, cur, ...v, upd));
+    }
+    if (st.length) await env.DB.batch(st);
+    return json({ ok: true, saved: st.length });
+  }
   let cm;
   if (m === 'GET' && (cm = p.match(/^\/api\/cal\/([a-f0-9]{32})\.ics$/))) {          // v0.15: calendar feed
     const t = await env.DB.prepare('SELECT id, name, fx FROM trips WHERE cal_token = ?').bind(cm[1]).first();
@@ -249,6 +267,19 @@ async function route(req, env) {
   }
   const me = await sessionUser(req, env);
   if (p === '/api/me') return me ? json({ ok: true, email: me, admin: admins(env).includes(me) }) : bad('login', 401);
+  if (p === '/api/rates' && m === 'GET') {          // v0.17: every member sees the collected rates and their own bank choice
+    if (!me) return bad('login', 401);
+    const [rs, ub] = await Promise.all([env.DB.prepare('SELECT bank, cur, cash_buy, cash_sell, spot_buy, spot_sell, app_sell, updated FROM bank_rates').all(), env.DB.prepare('SELECT banks FROM user_banks WHERE email = ?').bind(me).first()]);
+    let sel = []; try { sel = JSON.parse((ub && ub.banks) || '[]'); } catch { /* none */ }
+    if (!ub) sel = ['bot'];
+    return json({ ok: true, banks: BANKS, selected: sel.filter((x) => BANKS.some((b) => b.id === x)), rates: rs.results });
+  }
+  if (p === '/api/me/banks' && m === 'PUT') {
+    if (!me) return bad('login', 401);
+    const b = await req.json().catch(() => ({})), sel = (Array.isArray(b.banks) ? b.banks : []).filter((x) => BANKS.some((k) => k.id === x));
+    await env.DB.prepare('INSERT INTO user_banks (email, banks) VALUES (?,?) ON CONFLICT(email) DO UPDATE SET banks = excluded.banks').bind(me, JSON.stringify(sel)).run();
+    return json({ ok: true });
+  }
   if (p === '/api/admin/matrix' && m === 'GET') {          // v0.16 admins only: every trip, every member
     if (!me) return bad('login', 401); if (!admins(env).includes(me)) return bad('forbidden', 403);
     const [tr, mem] = await Promise.all([

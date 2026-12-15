@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.16 2026-12-15 (v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.17 2026-12-15 (v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -506,7 +506,7 @@ function costTab(d) {
 function setTab(d) {
   var t = d.trip, fx = {}; try { fx = JSON.parse(t.fx || '{}'); } catch (e) {}
   var own = d.role === 'owner';
-  var h = (S.admin && own ? '<div class="card" id="areq" style="display:none"></div>' : '') + '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">旅程資料</b><div class="sub">' + esc(t.name) + '・' + t.travelers + ' 人・主要幣別 ' + esc(t.currency) + '・匯率 ' + esc(Object.keys(fx).map(function (k) { return '1 ' + k + '＝' + fx[k] + ' ' + t.currency; }).join('、') || '尚未設定') + '</div>' + (t.note ? '<div class="sub" style="margin-top:6px">' + esc(t.note) + '</div>' : '') + (canEdit() ? '<div style="margin-top:10px"><button class="btn" id="etrip">' + ic('pencil') + '編輯旅程與匯率</button></div>' : '') + '</div>';
+  var h = (S.admin && own ? '<div class="card" id="areq" style="display:none"></div>' : '') + '<div class="card" id="rates"><div class="sub">匯率載入中…</div></div>' + '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">旅程資料</b><div class="sub">' + esc(t.name) + '・' + t.travelers + ' 人・主要幣別 ' + esc(t.currency) + '・匯率 ' + esc(Object.keys(fx).map(function (k) { return '1 ' + k + '＝' + fx[k] + ' ' + t.currency; }).join('、') || '尚未設定') + '</div>' + (t.note ? '<div class="sub" style="margin-top:6px">' + esc(t.note) + '</div>' : '') + (canEdit() ? '<div style="margin-top:10px"><button class="btn" id="etrip">' + ic('pencil') + '編輯旅程與匯率</button></div>' : '') + '</div>';
   h += '<div class="card"><span class="mico" aria-hidden="true">' + ic('home') + '</span><b style="font-size:calc(var(--u)*18px);font-weight:800">我的家</b><div class="sub">每個人各自設定（只有你自己看得到）。匯入行程後，會用它補上家到機場、機場到第一個地點的交通建議。</div>' +
     '<div class="sub" style="margin-top:6px">' + (S.home ? '目前：' + esc(S.home.label || '') + '（' + S.home.lat.toFixed(4) + ', ' + S.home.lon.toFixed(4) + '）' : '尚未設定') + '</div>' +
     '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="home1">' + ic('pencil') + (S.home ? '修改位置' : '設定位置') + '</button>' + (S.home ? '<button class="btn danger" id="home0">清除</button>' : '') + '</div></div>';
@@ -532,6 +532,7 @@ function setTab(d) {
     if (q('#geo')) q('#geo').onclick = fillCoords;
     if (q('#media')) q('#media').onclick = fillMedia;
     if (q('#areq')) loadRequests();
+    if (q('#rates')) loadRates();
     q('#booklet').onclick = exportBooklet;
     q('#lo2').onclick = function () { api('POST', '/api/auth/logout').then(function () { S.me = null; S.tripId = null; S.d = null; S.trips = null; render(); }); };
     if (q('#del')) q('#del').onclick = function () { if (confirm('刪除整趟旅程「' + t.name + '」？所有行程、清單、檔案與費用都會消失，無法復原。') && confirm('再確認一次：真的要刪除嗎？')) api('DELETE', '/api/trips/' + id).then(function () { S.tripId = null; S.d = null; loadTrips(); }).catch(function (e) { toast(e.message); }); };
@@ -614,6 +615,45 @@ function fillCoords() {
     picks.reduce(function (p, x) { return p.then(function () { return api('PATCH', '/api/items/' + x.id, { lat: x.c.lat, lon: x.c.lon }); }); }, Promise.resolve())
       .then(function () { close(); toast('已補上 ' + picks.length + ' 個座標'); return reload(); }).catch(function (e) { $('.err', el).textContent = e.message; b.disabled = false; });
   };
+}
+
+/* ---------- v0.17: 銀行匯率（每天由 4090 收集：臺灣銀行、玉山；每位使用者自己勾選要參考的銀行） ---------- */
+function loadRates() {
+  var box = $('#rates'); if (!box) return;
+  api('GET', '/api/rates').then(function (r) {
+    if (!$('#rates')) return;
+    var t = S.d.trip, fx = {}; try { fx = JSON.parse(t.fx || '{}'); } catch (e) {}
+    var curs = Object.keys(fx).filter(function (c) { return c !== t.currency; }), sel = r.selected || [];
+    var by = {}; r.rates.forEach(function (x) { by[x.bank + '|' + x.cur] = x; });
+    var newest = r.rates.reduce(function (m, x) { return Math.max(m, x.updated); }, 0), n4 = function (v) { return v == null ? '—' : String(Math.round(v * 10000) / 10000); };
+    var h = '<b style="font-size:calc(var(--u)*18px);font-weight:800">銀行匯率</b><div class="sub">勾選你要參考的銀行（只影響你自己的畫面）。數字是 1 單位外幣 = 幾' + esc(t.currency) + '。' + (newest ? '更新：' + esc(new Date(newest).toLocaleString('zh-TW')) : '尚未收集到牌價') + '</div>' +
+      '<div class="links" style="margin-top:8px">' + r.banks.map(function (b) { return '<label class="btn" style="cursor:pointer"><input type="checkbox" data-bank="' + b.id + '"' + (sel.indexOf(b.id) >= 0 ? ' checked' : '') + ' style="width:auto;min-height:0;margin-right:6px">' + esc(b.name) + '</label>'; }).join('') + '</div>';
+    if (!curs.length) h += '<div class="sub" style="margin-top:8px">這個旅程還沒有外幣匯率；在「編輯旅程與匯率」加上（例如 JPY=0.21）後，這裡會列出各銀行牌價。</div>';
+    curs.forEach(function (c) {
+      h += '<div style="margin-top:10px"><b>' + esc(c) + '</b>（目前旅程匯率 ' + esc(String(fx[c])) + '）';
+      var any = false;
+      r.banks.filter(function (b) { return sel.indexOf(b.id) >= 0; }).forEach(function (b) {
+        var x = by[b.id + '|' + c]; if (!x) { h += '<div class="sub">' + esc(b.name) + '：沒有 ' + esc(c) + ' 牌價</div>'; return; } any = true;
+        h += '<div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span style="min-width:0">' + esc(b.name) + '<span class="sub"> 現金賣出 ' + n4(x.cash_sell) + '・即期賣出 ' + n4(x.spot_sell) + (x.app_sell ? '・App ' + n4(x.app_sell) : '') + '</span></span>' +
+          (canEdit() && x.cash_sell ? '<button class="btn" data-apply="' + esc(c) + ':' + b.id + '" title="把旅程匯率改成這家的現金賣出價">套用</button>' : '') + '</div>';
+      });
+      if (!sel.length) h += '<div class="sub">請先勾選至少一家銀行</div>';
+      h += '</div>';
+    });
+    box.innerHTML = h;
+    Array.prototype.forEach.call(box.querySelectorAll('[data-bank]'), function (cb) {
+      cb.onchange = function () {
+        var ids = Array.prototype.map.call(box.querySelectorAll('[data-bank]:checked'), function (x) { return x.getAttribute('data-bank'); });
+        api('PUT', '/api/me/banks', { banks: ids }).then(loadRates).catch(function (e) { toast(e.message); });
+      };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-apply]'), function (b) {
+      b.onclick = function () {
+        var p = b.getAttribute('data-apply').split(':'), x = by[p[1] + '|' + p[0]], nf = Object.assign({}, fx); nf[p[0]] = x.cash_sell;
+        api('PATCH', '/api/trips/' + S.tripId, { fx: nf }).then(function () { toast('已把 ' + p[0] + ' 匯率改成 ' + x.cash_sell); return reload(); }).catch(function (e) { toast(e.message); });
+      };
+    });
+  }).catch(function () {});
 }
 
 /* ---------- v0.16: 後台權限管理（只有管理者）：每位使用者可看哪些旅程、各是什麼權限 ---------- */
