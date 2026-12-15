@@ -6,9 +6,12 @@
 //   Route   GET /api/trips/:id/route-link (editor) -> a tokenised URL;  GET /api/route/:token (public, places + coordinates only) feeds Portal 旅遊迷霧
 //   Files   POST /api/trips/:id/files?name=x.pdf (raw body, 25 MB, R2)  ·  GET/DELETE /api/files/:id
 //   Rows    POST /api/trips/:id/items|expenses, PATCH/DELETE /api/items/:id, /api/expenses/:id
+//   Calc    GET/POST /api/trips/:id/calc (v0.19 calculator history, members), DELETE /api/calc/:id (own row or owner)
+//   Receipt POST /api/trips/:id/receipt {image: data URL} (editors; per-user limits; returns the structured guess, stores nothing)
 //   People  POST /api/trips/:id/members {email, role}, DELETE /api/trips/:id/members/:email   (owner only)
 // Roles: owner (everything) / editor (rows + trip details) / viewer (read).  Secrets: RESEND_API_KEY.  Vars: MAIL_FROM, ADMIN_EMAILS (may create the first trip).
 import APP_HTML from './app.html';
+import { recognize, hasProvider } from './receipt.js';
 
 const DAY = 86400e3, SESSION_MS = 30 * DAY, CODE_MS = 10 * 60e3;
 const MAX_FILE = 25 * 1024 * 1024;
@@ -144,6 +147,7 @@ function cleanExpense(b, partial = false) {
   const o = {}; const put = (k, v) => { if (!partial || b[k] !== undefined) o[k] = v; };
   put('date', dateOrNull(b.date)); put('category', str(b.category, 20) || '其他'); put('title', str(b.title, 120).trim());
   put('amount', num(b.amount)); put('currency', str(b.currency, 6).toUpperCase()); put('paid_by', str(b.paid_by, 40)); put('note', str(b.note, 500));
+  put('file_id', /^[a-f0-9]{16}$/.test(String(b.file_id || '')) ? b.file_id : null);
   return o;
 }
 function cleanTrip(b, partial = false) {
@@ -167,8 +171,8 @@ async function insertItem(env, tripId, o, who, now) {
 }
 async function insertExpense(env, tripId, o, who, now) {
   const id = hex(8);
-  await env.DB.prepare('INSERT INTO expenses (id, trip_id, date, category, title, amount, currency, paid_by, note, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, tripId, o.date, o.category, o.title, o.amount, o.currency, o.paid_by, o.note, who, now).run();
+  await env.DB.prepare('INSERT INTO expenses (id, trip_id, date, category, title, amount, currency, paid_by, note, updated_by, updated_at, file_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, tripId, o.date, o.category, o.title, o.amount, o.currency, o.paid_by, o.note, who, now, o.file_id || null).run();
   return id;
 }
 async function createTrip(env, who, pkg) {
@@ -394,7 +398,7 @@ async function route(req, env) {
     }
     if (sub === '' && m === 'DELETE') {
       if (role !== 'owner') return bad('forbidden', 403);
-      await env.DB.batch([env.DB.prepare('DELETE FROM items WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM expenses WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM files WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM leg_modes WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM trip_members WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(tid)]);
+      await env.DB.batch([env.DB.prepare('DELETE FROM items WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM expenses WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM calc_history WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM files WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM leg_modes WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM trip_members WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(tid)]);
       if (env.FILES) { const l = await env.FILES.list({ prefix: 'trips/' + tid + '/' }); if (l.objects.length) await env.FILES.delete(l.objects.map((x) => x.key)); }
       return json({ ok: true });
     }
@@ -412,7 +416,35 @@ async function route(req, env) {
       if (!canEdit(role)) return bad('forbidden', 403);
       const b = await req.json().catch(() => ({})), now = Date.now();
       if (sub === 'items') { const o = cleanItem(b); if (!o.title) return bad('請填標題'); return json({ ok: true, id: await insertItem(env, tid, o, me, now) }); }
-      const o = cleanExpense(b); if (!o.title || o.amount == null || !o.currency) return bad('請填項目、金額與幣別'); return json({ ok: true, id: await insertExpense(env, tid, o, me, now) });
+      const o = cleanExpense(b); if (!o.title || o.amount == null || !o.currency) return bad('請填項目、金額與幣別');
+      if (o.file_id && !(await env.DB.prepare('SELECT 1 x FROM files WHERE id = ? AND trip_id = ?').bind(o.file_id, tid).first())) o.file_id = null;
+      return json({ ok: true, id: await insertExpense(env, tid, o, me, now) });
+    }
+    if (sub === 'calc' && m === 'GET') {              // v0.19: every member sees the saved calculations of this trip, newest first
+      const r = await env.DB.prepare('SELECT * FROM calc_history WHERE trip_id = ? ORDER BY created_at DESC LIMIT 200').bind(tid).all();
+      return json({ ok: true, rows: r.results, me });
+    }
+    if (sub === 'calc' && m === 'POST') {
+      const b = await req.json().catch(() => ({})), amount = num(b.amount), cur = str(b.currency, 6).toUpperCase();
+      if (amount == null || !/^[A-Z]{3}$/.test(cur)) return bad('金額或幣別不正確');
+      if (!(await rate(env, 'calc:' + me, new Date().toISOString().slice(0, 10), 300))) return bad('今天儲存太多筆了', 429);
+      let ex = '{}'; try { ex = JSON.stringify(b.extras && typeof b.extras === 'object' ? b.extras : {}).slice(0, 600); } catch { /* none */ }
+      const id = hex(8);
+      await env.DB.prepare('INSERT INTO calc_history (id, trip_id, created_by, created_at, label, expr, amount, currency, twd, rate, bank, rate_type, extras) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, tid, me, Date.now(), str(b.label, 80).trim(), str(b.expr, 120), amount, cur, num(b.twd), num(b.rate), str(b.bank, 20), str(b.rate_type, 20), ex).run();
+      return json({ ok: true, id });
+    }
+    if (sub === 'receipt' && m === 'POST') {         // v0.19: photo (data URL, already shrunk by the browser) -> structured guess.  Nothing is stored; the client decides whether to keep the photo.
+      if (!canEdit(role)) return bad('forbidden', 403);
+      if (!hasProvider(env)) return bad('尚未設定辨識金鑰', 503);
+      const len = Number(req.headers.get('content-length') || 0); if (len > 4 * 1024 * 1024) return bad('照片太大，請重拍或縮小', 413);
+      const b = await req.json().catch(() => ({})), img = String(b.image || '');
+      if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > 3.6 * 1024 * 1024) return bad('請用 JPG／PNG／WebP 照片（iPhone 的 HEIC 請先用相機直接拍）');
+      const hour = new Date().toISOString().slice(0, 13), day = hour.slice(0, 10);
+      if (!(await rate(env, 'rcpt-h:' + me, hour, 15)) || !(await rate(env, 'rcpt-d:' + me, day, 40)) || !(await rate(env, 'rcpt-all', day, 300))) return bad('今天辨識的次數用完了，明天再試或手動輸入', 429);
+      const curs = Array.isArray(b.currencies) ? b.currencies.map((c) => String(c).toUpperCase()).filter((c) => /^[A-Z]{3}$/.test(c)).slice(0, 6) : [];
+      try { return json({ ok: true, r: await recognize(env, img, curs) }); }
+      catch (e) { console.log('receipt error', e && e.message); return bad('辨識服務暫時失敗，請稍後再試或手動輸入', 502); }
     }
     if (sub === 'legmode' && m === 'PUT') {                    // the mode chosen for a suggested connector (mode = '' clears it back to the automatic guess)
       if (!canEdit(role)) return bad('forbidden', 403);
@@ -471,6 +503,12 @@ async function route(req, env) {
       return new Response(o.body, { headers: { 'content-type': f.mime === 'text/plain' ? 'text/plain; charset=utf-8' : f.mime, 'content-length': String(o.size), 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
         'content-disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(f.name), ...(f.mime === 'application/pdf' ? {} : { 'content-security-policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" }) } });
     }
+  }
+  if ((mm = p.match(/^\/api\/calc\/([a-f0-9]{16})$/)) && m === 'DELETE') {
+    const c = await env.DB.prepare('SELECT trip_id, created_by FROM calc_history WHERE id = ?').bind(mm[1]).first(); if (!c) return bad('not found', 404);
+    const role = await roleOf(env, c.trip_id, me); if (!role) return bad('not found', 404);
+    if (c.created_by !== me && role !== 'owner') return bad('只能刪除自己的紀錄', 403);
+    await env.DB.prepare('DELETE FROM calc_history WHERE id = ?').bind(mm[1]).run(); return json({ ok: true });
   }
   // ---- single rows: the row's own trip decides the role ----
   if ((mm = p.match(/^\/api\/(items|expenses)\/([a-f0-9]{16})$/))) {

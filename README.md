@@ -12,3 +12,7 @@ Items can carry a photo (plus a gallery), web links and travel-blogger links (ta
 
 Trip data is imported as JSON (`{ "trip": {...}, "items": [...], "expenses": [...] }`, see `scripts/seed_sql.mjs`); no personal data is part of this repository.
 `public/pdfjs` is a bundled copy of pdf.js (Apache-2.0).
+
+## v0.19
+- 旅遊計算機 (header calculator button / 費用 tab): foreign<->home conversion with the user's bank rate (or the trip fx), tax / discount / split / card-fee helpers, per-trip history (`calc_history`, migration 0011) that can be recorded as an expense. The calculator and the cached rates work offline.
+- 旅遊發票 (費用 tab, 掃發票): browser shrinks the photo to 1600 px JPEG, `POST /api/trips/:id/receipt` asks a vision model for JSON (src/receipt.js; same secret names as cal-api: `OPENAI_API_KEY`, else `GOOGLE_API_KEY`, else `ANTHROPIC_API_KEY`; with none of them the Workers AI binding `AI` is the keyless fallback). Photos are forwarded, never stored unless 保留照片 is ticked (then a normal file in R2, linked by `expenses.file_id`).

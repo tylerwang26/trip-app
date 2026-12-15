@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.17 2026-12-15 (v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.19 2026-12-15 (v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -76,6 +76,29 @@ textarea{min-height:90px;resize:vertical}input:focus,select:focus,textarea:focus
 .msel{width:auto;min-height:calc(var(--u)*36px);padding:4px 10px;border-radius:999px;font-size:max(16px,calc(var(--u)*14px));font-weight:600}
 .card.leg{border:1.5px dashed var(--line);box-shadow:none;background:transparent}
 @media (max-width:520px){.sheet .bd{grid-template-columns:1fr}.scrim{align-items:flex-end;padding:0}.sheet{border-radius:24px 24px 0 0;max-height:92dvh}}
+/* v0.19 calculator + receipt */
+.calc{max-width:440px}.calc .hd{gap:8px}
+.cdisp{margin:12px 14px 0;padding:10px 16px 12px;border-radius:18px;background:var(--field);text-align:right;overflow:hidden}
+.cexpr{min-height:calc(var(--u)*22px);font-size:calc(var(--u)*16px);color:var(--sub);word-break:break-all;font-variant-numeric:tabular-nums}
+.cres{font-size:calc(var(--u)*38px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cdual{font-size:calc(var(--u)*18px);font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;min-height:calc(var(--u)*24px)}
+.ctot div{display:flex;justify-content:space-between;gap:10px;font-size:calc(var(--u)*14px);color:var(--sub);text-align:left}.ctot b{color:var(--ink);text-align:right}
+.crate{display:flex;gap:6px;padding:10px 14px 0;flex-wrap:wrap;align-items:center}.crate .msel{width:auto;flex:1;min-width:0;max-width:100%}.crate .ib{width:40px;height:40px}
+.cinfo{padding:4px 16px 0;font-size:calc(var(--u)*13px)}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 14px 4px}
+.kp button{height:calc(var(--u)*46px);border:0;border-radius:999px;background:var(--well);font-size:calc(var(--u)*22px);font-weight:700;cursor:pointer;color:var(--ink);display:grid;place-items:center;padding:0;font-variant-numeric:tabular-nums}
+.kp button.op,.kp button.ac,.kp button.par,.kp button.bs{color:var(--accent)}.kp button.eq{background:linear-gradient(135deg,var(--primary1),var(--primary2));color:#fff}
+.kp button:active{box-shadow:inset 0 2px 5px var(--lo);transform:scale(.97)}
+.cact{display:flex;gap:8px;align-items:center;padding:6px 14px}.cact input{flex:1;min-width:0}.cact .ib:disabled{opacity:.35}
+.cadv{margin:2px 14px calc(14px + env(safe-area-inset-bottom));border-radius:14px;background:var(--well);padding:2px 12px}.cadv summary{cursor:pointer;min-height:calc(var(--u)*40px);display:flex;align-items:center;font-weight:700;font-size:calc(var(--u)*14px);color:var(--sub)}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 0 12px}.cgrid .w{grid-column:1/-1}.cgrid label[hidden]{display:none}
+label.chk2{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}label.chk2 input{width:24px;min-height:24px;flex:none}
+.hlist{padding:12px 14px calc(14px + env(safe-area-inset-bottom))}.hrow{display:flex;align-items:center;gap:8px;padding:10px 12px}.hrow .b{flex:1;min-width:0;cursor:pointer}.hrow .ib{width:40px;height:40px}
+.scanb{padding:14px 18px calc(18px + env(safe-area-inset-bottom))}.scanrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.scanbtn{flex:1;min-width:150px;justify-content:center;cursor:pointer}
+.rv{display:flex;gap:12px;padding:12px 18px 0;align-items:flex-start}.rthumb{width:calc(var(--u)*92px);height:calc(var(--u)*120px);object-fit:cover;border-radius:12px;background:var(--well);box-shadow:0 0 0 1px var(--line);flex:none}
+.rstat{flex:1;min-width:0;font-size:calc(var(--u)*14px)}.okline{display:flex;gap:6px;align-items:center;color:var(--ok);font-weight:700}.warnline{color:var(--warn);font-weight:600;margin-top:4px}
+.spin{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:sp .8s linear infinite;vertical-align:-2px}@keyframes sp{to{transform:rotate(360deg)}}
+@media (max-width:520px){.calc{max-width:100%}}
 @media (prefers-reduced-transparency:reduce){.glass{background:var(--glass-strong);-webkit-backdrop-filter:none;backdrop-filter:none}}
 </style>
 </head>
@@ -88,6 +111,10 @@ var $ = function (s, r) { return (r || document).querySelector(s); };
 var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 var ICON = { // Lucide, stroke 2
   cal: '<path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>', users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', back: '<path d="m15 18-6-6 6-6"/>', plus: '<path d="M5 12h14M12 5v14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>', pencil: '<path d="M21.2 5.6 18.4 2.8a1.9 1.9 0 0 0-2.7 0L3 15.5V21h5.5L21.2 8.3a1.9 1.9 0 0 0 0-2.7z"/>',
+  calculator: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M8 6h8M16 14v4M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/>', receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11"/>',
+  camera: '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>', image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>', save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/>',
+  swap: '<path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>', 'delete': '<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6M18 9l-6 6"/>',
   list: '<path d="M3 6h.01M3 12h.01M3 18h.01M8 6h13M8 12h13M8 18h13"/>', plane: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M9 13h6M9 17h6"/>', map: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -322,10 +349,10 @@ function tripView(app) {
   var d = S.d, t = d.trip, tabs = [['plan', 'list', '行程'], ['book', 'plane', '訂位'], ['docs', 'file', '清單'], ['spots', 'map', '景點'], ['cost', 'wallet', '費用'], ['set', 'gear', '設定']];
   setWire = null;                       // only the 設定 tab installs one while it renders
   var body = { plan: planTab, book: bookTab, docs: docsTab, spots: spotsTab, cost: costTab, set: setTab }[S.tab](d);
-  app.innerHTML = '<header class="top glass"><button class="ib" id="bk" title="返回" aria-label="返回">' + ic('back') + '</button><h1>' + esc(t.name) + '<small>' + esc(t.dest) + (t.start_date ? '・' + md(t.start_date) + '（' + wd(t.start_date) + '）–' + md(t.end_date) + '（' + wd(t.end_date) + '）' : '') + (d.role === 'viewer' ? '・唯讀' : '') + '</small></h1>' + fsBtn() + '</header>' +
+  app.innerHTML = '<header class="top glass"><button class="ib" id="bk" title="返回" aria-label="返回">' + ic('back') + '</button><h1>' + esc(t.name) + '<small>' + esc(t.dest) + (t.start_date ? '・' + md(t.start_date) + '（' + wd(t.start_date) + '）–' + md(t.end_date) + '（' + wd(t.end_date) + '）' : '') + (d.role === 'viewer' ? '・唯讀' : '') + '</small></h1><button class="ib" id="calcb" title="旅遊計算機" aria-label="旅遊計算機">' + ic('calculator') + '</button>' + fsBtn() + '</header>' +
     '<main>' + body + '</main>' + (canEdit() && S.tab !== 'set' ? '<button class="fab glass" id="fab" title="新增" aria-label="新增">' + ic('plus') + '</button>' : '') +
     '<nav class="tabs glass">' + tabs.map(function (x) { return '<button data-tab="' + x[0] + '" class="' + (S.tab === x[0] ? 'on' : '') + '">' + ic(x[1]) + x[2] + '</button>'; }).join('') + '</nav>';
-  fsWire();
+  fsWire(); $('#calcb').onclick = function () { openCalc(); };
   $('#bk').onclick = function () { S.tripId = null; S.d = null; loadTrips(); };
   Array.prototype.forEach.call(app.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { S.tab = b.getAttribute('data-tab'); render(); window.scrollTo(0, 0); }; });
   var fab = $('#fab'); if (fab) fab.onclick = function () { var k = { plan: 'event', book: 'flight', docs: 'doc', spots: 'spot' }[S.tab]; if (S.tab === 'cost') expenseForm(null); else itemForm({ kind: k, date: S.tab === 'plan' || S.tab === 'spots' ? t.start_date : null }); };
@@ -336,6 +363,8 @@ function tripView(app) {
   Array.prototype.forEach.call(app.querySelectorAll('[data-pdf]'), function (a) { a.onclick = function (ev) { ev.preventDefault(); pdfViewer(a.getAttribute('data-pdf'), a.getAttribute('data-name')); }; });
   Array.prototype.forEach.call(app.querySelectorAll('[data-zit]'), function (im) { im.onclick = function () { var it = d.items.filter(function (x) { return x.id === im.getAttribute('data-zit'); })[0]; if (it) itemViewer(it); }; });
   Array.prototype.forEach.call(app.querySelectorAll('[data-ref]'), function (a) { a.onclick = function (ev) { ev.preventDefault(); var it = d.items.filter(function (x) { return x.id === a.getAttribute('data-ref'); })[0]; if (it) itemViewer(it); }; });
+  var sc = $('[data-scan]'); if (sc) sc.onclick = scanStart; var oc = $('[data-opencalc]'); if (oc) oc.onclick = function () { openCalc(); };
+  Array.prototype.forEach.call(app.querySelectorAll('[data-rcpt]'), function (b) { b.onclick = function () { var f = (d.files || []).filter(function (x) { return x.id === b.getAttribute('data-rcpt'); })[0]; imageViewer(b.getAttribute('data-rcpt'), f ? f.name : '收據'); }; });
   var up = $('#upl'); if (up) up.onchange = function () {
     var fl = Array.prototype.slice.call(up.files), n = 0; if (!fl.length) return; toast('上傳中…', 60000);
     fl.reduce(function (p, f) { return p.then(function () {
@@ -493,13 +522,13 @@ function costTab(d) {
   var by = {}, home = 0, miss = {}, cats = {};
   d.expenses.forEach(function (e) { by[e.currency] = (by[e.currency] || 0) + e.amount; var r = e.currency === t.currency ? 1 : fx[e.currency]; if (r) { home += e.amount * r; cats[e.category] = (cats[e.category] || 0) + e.amount * r; } else miss[e.currency] = 1; });
   var per = t.travelers > 1 ? home / t.travelers : 0;
-  var h = '<div class="tot"><div class="card"><span class="sub">合計（換算 ' + esc(t.currency) + '）</span><b>' + esc(money(Math.round(home), t.currency)) + '</b>' + (per ? '<span class="sub">每人約 ' + esc(money(Math.round(per), t.currency)) + '</span>' : '') + '</div>' +
+  var h = '<div class="links" style="margin:4px 0 12px">' + (canEdit() ? '<button class="btn primary" data-scan>' + ic('receipt') + '掃發票</button>' : '') + '<button class="btn" data-opencalc>' + ic('calculator') + '計算機</button></div><div class="tot"><div class="card"><span class="sub">合計（換算 ' + esc(t.currency) + '）</span><b>' + esc(money(Math.round(home), t.currency)) + '</b>' + (per ? '<span class="sub">每人約 ' + esc(money(Math.round(per), t.currency)) + '</span>' : '') + '</div>' +
     Object.keys(by).map(function (c) { return '<div class="card"><span class="sub">' + esc(c) + ' 小計</span><b>' + esc(money(by[c])) + '</b></div>'; }).join('') + '</div>';
   if (Object.keys(miss).length) h += '<div class="sub" style="margin-bottom:8px">未設定匯率的幣別（' + esc(Object.keys(miss).join('、')) + '）未計入合計，請到「設定」填匯率。</div>';
   if (Object.keys(cats).length) h += '<div class="card"><div class="sub">分類</div>' + Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).map(function (c) { return '<div class="row" style="justify-content:space-between"><span>' + esc(c) + '</span><span>' + esc(money(Math.round(cats[c]), t.currency)) + '</span></div>'; }).join('') + '</div>';
   h += d.expenses.length ? d.expenses.map(function (e) {
     return '<div class="card"><div class="row"><div class="b"><b>' + esc(e.title) + '</b><div class="sub">' + esc((e.date ? md(e.date) + '・' : '') + e.category + (e.paid_by ? '・' + e.paid_by + ' 付' : '')) + '</div>' + (e.note ? '<div class="sub">' + esc(e.note) + '</div>' : '') + '</div><div><b>' + esc(money(e.amount, e.currency)) + '</b></div>' +
-      (canEdit() ? '<button class="ib" data-eedit="' + e.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
+      (e.file_id && (d.files || []).some(function (f) { return f.id === e.file_id; }) ? '<button class="ib" data-rcpt="' + e.file_id + '" title="看收據照片" aria-label="看收據照片">' + ic('receipt') + '</button>' : '') + (canEdit() ? '<button class="ib" data-eedit="' + e.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
   }).join('') : '<div class="empty">還沒有費用。按右下角 ＋ 記一筆。</div>';
   return h;
 }
@@ -853,6 +882,330 @@ function importForm(tripId) {
   form('匯入到這趟旅程', [['json', '貼上 JSON（格式：{"items":[…],"expenses":[…]}）', 'textarea', 'w']], {}, function (v) {
     var j; try { j = JSON.parse(v.json); } catch (e) { throw new Error('不是有效的 JSON'); }
     return api('POST', '/api/trips/' + tripId + '/import', j).then(function (r) { toast('已匯入 ' + r.items + ' 項行程、' + r.expenses + ' 筆費用'); return reload(); });
+  });
+}
+
+/* ---------- v0.19: 旅遊計算機（購物時快速換算）+ 旅遊發票（拍照辨識記帳） ---------- */
+var TPCalc = (function () {
+  var NODEC = { JPY: 1, KRW: 1, VND: 1, IDR: 1, TWD: 1, CLP: 1, ISK: 1, HUF: 0 };
+  function fix(x) { return Number(Number(x).toPrecision(12)); }                 // 0.1 + 0.2 -> 0.3
+  function dp(cur) { return NODEC[cur] ? 0 : 2; }
+  function roundTo(v, d) { var f = Math.pow(10, d), a = fix(Math.abs(v) * f); return (v < 0 ? -1 : 1) * Math.round(a) / f; }   // half away from zero, after removing float noise
+  function roundCur(v, cur) { return roundTo(v, dp(cur)); }
+  function roundHome(v, home) { return home === 'TWD' ? (Math.abs(v) >= 100 ? roundTo(v, 0) : roundTo(v, 2)) : roundCur(v, home); }
+  function fmt(v, cur) { var d = cur ? dp(cur) : 8; return Number(v).toLocaleString('en-US', { maximumFractionDigits: d }); }
+  function money(v, cur) { return cur + ' ' + fmt(roundCur(v, cur), cur); }
+  function moneyHome(v, home) { return home + ' ' + Number(v).toLocaleString('en-US', { maximumFractionDigits: home === 'TWD' ? (Math.abs(v) >= 100 ? 0 : 2) : dp(home) }); }
+  // expression: + - × ÷ ( ) % and decimals.  "a + b%" means a + a*b/100, "b%" alone is b/100.  Returns null for an empty expression; throws Error(中文) otherwise.
+  function evalExpr(src) {
+    var s = String(src || '').replace(/\s+/g, '').replace(/[*xX]/g, '×').replace(/\//g, '÷').replace(/[−–]/g, '-').replace(/,/g, '');
+    s = s.replace(/[+\-×÷(]+$/, '');
+    if (!s) return null;
+    var o = (s.match(/\(/g) || []).length, c = (s.match(/\)/g) || []).length;
+    if (c > o) throw new Error('括號不成對');
+    while (o-- > c) s += ')';
+    var i = 0;
+    function peek() { return s.charAt(i); }
+    function number() { var m = /^\d*\.?\d*/.exec(s.slice(i))[0]; if (!m || m === '.') throw new Error('式子不完整'); i += m.length; return fix(parseFloat(m)); }
+    function factor() {
+      var neg = false, v, pct = false;
+      if (peek() === '-') { neg = true; i++; } else if (peek() === '+') i++;
+      if (peek() === '(') { i++; v = expr(); if (peek() !== ')') throw new Error('括號不成對'); i++; } else v = number();
+      while (peek() === '%') { v = fix(v / 100); pct = true; i++; }
+      return { v: neg ? -v : v, pct: pct };
+    }
+    function term() {
+      var f = factor(), v = f.v, solo = f.pct;
+      while (peek() === '×' || peek() === '÷') {
+        var op = s.charAt(i++), g = factor(); solo = false;
+        if (op === '×') v = fix(v * g.v); else { if (g.v === 0) throw new Error('不能除以 0'); v = fix(v / g.v); }
+      }
+      return { v: v, solo: solo };
+    }
+    function expr() {
+      var t = term(), v = t.v;
+      while (peek() === '+' || peek() === '-') { var op = s.charAt(i++), u = term(), r = u.solo ? fix(v * u.v) : u.v; v = op === '+' ? fix(v + r) : fix(v - r); }
+      return v;
+    }
+    var out = expr();
+    if (i < s.length) throw new Error('式子不完整');
+    if (!isFinite(out) || Math.abs(out) > 1e15) throw new Error('數字太大');
+    return out;
+  }
+  var TAX = { none: 0, add10: 0.1, add8: 0.08, rem10: -0.1, rem8: -0.08 };
+  // o: {cur, home, rate, dir: 'f2h'|'h2f', disc, taxMode, taxPct, split, fee, feeOn}
+  function compute(A, o) {
+    var r = { rate: o.rate || null }, a = A;
+    if (o.dir === 'h2f') { r.home = A; r.foreign = o.rate ? roundCur(A / o.rate, o.cur) : null; return r; }
+    var disc = Number(o.disc) || 0; if (disc > 0 && disc < 100) a = fix(a * (1 - disc / 100));
+    r.afterDisc = a;
+    var tp = o.taxMode === 'addc' ? (Number(o.taxPct) || 0) / 100 : TAX[o.taxMode || 'none'];
+    if (tp > 0 && (o.taxMode === 'add10' || o.taxMode === 'add8' || o.taxMode === 'addc')) a = fix(a * (1 + tp));
+    else if (tp < 0) a = fix(a / (1 + Math.abs(tp)));
+    r.foreign = roundCur(a, o.cur);
+    r.home = o.rate ? roundHome(fix(r.foreign * o.rate), o.home) : null;
+    var fee = Number(o.fee) || 0;
+    r.feeAmt = o.feeOn && r.home != null && fee > 0 ? (o.home === 'TWD' ? roundTo(fix(r.home * fee / 100), 0) : roundHome(fix(r.home * fee / 100), o.home)) : 0;
+    r.homeTotal = r.home == null ? null : fix(r.home + r.feeAmt);
+    var n = Math.floor(Number(o.split) || 1);
+    if (n > 1) { r.n = n; r.perForeign = roundCur(r.foreign / n, o.cur); r.perHome = r.homeTotal == null ? null : roundHome(r.homeTotal / n, o.home); }
+    return r;
+  }
+  return { fix: fix, evalExpr: evalExpr, compute: compute, roundCur: roundCur, roundHome: roundHome, fmt: fmt, money: money, moneyHome: moneyHome, dp: dp };
+})();
+
+var CALC_KEY = 'tp_calc_v1', RATES_KEY = 'tp_rates_cache';
+var RTYPES = [['cash_sell', '現金賣出'], ['spot_sell', '即期賣出'], ['cash_buy', '現金買入'], ['spot_buy', '即期買入']];   // 賣出 = 你向銀行買外幣（出國花用）；買入 = 你把剩的外幣賣回給銀行
+var TAXOPT = [['none', '標價已含稅（不調整）'], ['add10', '未稅價 +10%（日本）'], ['add8', '未稅價 +8%（日本食品）'], ['addc', '未稅價 + 自訂 %'], ['rem10', '含稅價 → 免稅價 (÷1.1)'], ['rem8', '含稅價 → 免稅價 (÷1.08)']];
+var CP = (function () { try { return JSON.parse(localStorage.getItem(CALC_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+function cpSave() { try { localStorage.setItem(CALC_KEY, JSON.stringify(CP)); } catch (e) {} }
+function myName() { return String(S.me || '').split('@')[0].slice(0, 40); }
+function tripFx() { var fx = {}; try { fx = JSON.parse(S.d.trip.fx || '{}'); } catch (e) {} return fx; }
+function tripCurs() { var t = S.d.trip, fx = tripFx(), a = Object.keys(fx).filter(function (c) { return c !== t.currency; }); return a.concat([t.currency]); }
+function fmtTime(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+
+function loadRatesData() {         // network first, then the copy kept in localStorage (so the calculator keeps working offline)
+  return api('GET', '/api/rates').then(function (r) { var o = { t: Date.now(), banks: r.banks, selected: r.selected, rates: r.rates, offline: false }; try { localStorage.setItem(RATES_KEY, JSON.stringify(o)); } catch (e) {} return o; }).catch(function () {
+    try { var o = JSON.parse(localStorage.getItem(RATES_KEY) || 'null'); if (o) { o.offline = true; return o; } } catch (e) {}
+    return { t: 0, banks: [], selected: [], rates: [], offline: true };
+  });
+}
+
+function openCalc(seed) {
+  var t = S.d.trip, home = t.currency, fx = tripFx(), curs = tripCurs();
+  var st = { expr: '', label: '', dir: 'f2h', cur: null, bank: CP.bank || '', type: CP.type || 'cash_sell', taxMode: CP.taxMode || 'none', taxPct: CP.taxPct || '', disc: '', split: '', fee: CP.fee || '1.5', feeOn: !!CP.feeOn, justEq: false, auto: !CP.bank };
+  st.cur = (CP.cur && CP.cur[S.tripId] && curs.indexOf(CP.cur[S.tripId]) >= 0) ? CP.cur[S.tripId] : (curs[0] || home);
+  if (seed) Object.keys(seed).forEach(function (k) { st[k] = seed[k]; });
+  var RD = { t: 0, banks: [], selected: [], rates: [], offline: false }, by = {}, saved = {};
+  var el = document.createElement('div'); el.className = 'scrim';
+  var kp = [['AC', 'ac'], ['⌫', 'bs'], ['( )', 'par'], ['÷', 'op'], ['7'], ['8'], ['9'], ['×', 'op'], ['4'], ['5'], ['6'], ['-', 'op'], ['1'], ['2'], ['3'], ['+', 'op'], ['0'], ['.'], ['%', 'op'], ['=', 'eq']];
+  el.innerHTML = '<div class="sheet glass glass2 calc" role="dialog" aria-label="旅遊計算機"><div class="hd"><span>旅遊計算機</span><button class="ib" data-hist title="歷史紀錄" aria-label="歷史紀錄">' + ic('history') + '</button><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div>' +
+    '<div id="cmain"><div class="cdisp"><div class="cexpr" id="cexpr"></div><div class="cres" id="cres">0</div><div class="cdual" id="cdual"></div><div class="ctot" id="ctot"></div></div>' +
+    '<div class="crate"><select id="ccur" class="msel" aria-label="外幣"></select><button class="ib" id="cswap" title="反向：輸入台幣算外幣" aria-label="反向">' + ic('swap') + '</button><select id="cbank" class="msel" aria-label="銀行"></select><select id="ctype" class="msel" aria-label="牌價種類（賣出＝你向銀行買外幣；買入＝賣回剩的外幣）" title="賣出＝你向銀行買外幣；買入＝賣回剩的外幣">' + RTYPES.map(function (x) { return '<option value="' + x[0] + '">' + esc(x[1]) + '</option>'; }).join('') + '</select></div><div class="sub cinfo" id="cinfo"></div>' +
+    '<div class="kp">' + kp.map(function (k) { return '<button type="button" data-k="' + esc(k[0]) + '" class="' + (k[1] || '') + '"' + (k[0] === '⌫' ? ' aria-label="倒退"' : '') + '>' + (k[0] === '⌫' ? ic('delete') : esc(k[0])) + '</button>'; }).join('') + '</div>' +
+    '<div class="cact"><input id="clabel" maxlength="80" placeholder="買什麼？（選填，存紀錄時用）" aria-label="買什麼"><button class="ib" id="csave" title="存到歷史紀錄" aria-label="存到歷史紀錄">' + ic('save') + '</button>' + (canEdit() ? '<button class="ib" id="crec" title="記為費用（購物）" aria-label="記為費用">' + ic('wallet') + '</button>' : '') + '</div>' +
+    '<details class="cadv"' + (CP.adv ? ' open' : '') + '><summary>稅金・折扣・分攤・刷卡手續費</summary><div class="cgrid">' +
+    '<label class="f w">稅別<select id="ctax">' + TAXOPT.map(function (x) { return '<option value="' + x[0] + '">' + esc(x[1]) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f" id="ctaxpw" hidden>自訂稅率 %<input id="ctaxp" type="number" step="any" inputmode="decimal"></label>' +
+    '<label class="f">折扣 % off<input id="cdisc" type="number" step="any" inputmode="decimal" placeholder="例如 20"></label>' +
+    '<label class="f">幾個人分<input id="csplit" type="number" min="1" step="1" inputmode="numeric" placeholder="1"></label>' +
+    '<label class="f">刷卡海外手續費 %<input id="cfee" type="number" step="any" inputmode="decimal"></label>' +
+    '<label class="f chk2"><span>刷卡付款（加手續費）</span><input id="cfeeon" type="checkbox"></label></div></details></div>' +
+    '<div id="chist" hidden></div></div>';
+  document.body.appendChild(el); document.body.style.overflow = 'hidden';
+  var q = function (s) { return el.querySelector(s); };
+  var onKey, close = function () { el.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', onKey); };
+  q('[data-x]').onclick = close;
+  el.addEventListener('mousedown', function (e) { if (e.target === el) close(); });
+
+  function rateInfo() {         // -> {rate, text, note, src}
+    var cur = st.cur; if (cur === home) return { rate: 1, text: '同幣別，匯率 1', src: 'same' };
+    var x = home === 'TWD' && st.bank && st.bank !== 'trip' ? by[st.bank + '|' + cur] : null, v = x ? x[st.type] : null, bn = '';
+    RD.banks.forEach(function (b) { if (b.id === st.bank) bn = b.name; });
+    if (x && v > 0) return { rate: v, src: 'bank', text: bn + ' ' + (RTYPES.filter(function (z) { return z[0] === st.type; })[0] || ['', ''])[1].replace(/（.*/, '') + ' ' + v + '・更新 ' + fmtTime(x.updated) + (RD.offline ? '（離線，用上次存的牌價）' : '') };
+    if (fx[cur] > 0) return { rate: fx[cur], src: 'trip', text: '旅程匯率 ' + fx[cur] + (st.bank && st.bank !== 'trip' ? '（' + (bn || '銀行') + '沒有 ' + cur + ' 這個牌價，改用旅程匯率）' : '') + (RD.offline && st.bank !== 'trip' ? '・離線' : '') };
+    return { rate: null, src: 'none', text: '沒有 ' + cur + ' 的匯率，請到「設定」填旅程匯率或勾選銀行' };
+  }
+  function opts() { var ri = rateInfo(); return { cur: st.cur, home: home, rate: ri.rate, dir: st.dir, disc: st.disc, taxMode: st.taxMode, taxPct: st.taxPct, split: st.split, fee: st.fee, feeOn: st.feeOn }; }
+  function evalNow() { try { return { v: TPCalc.evalExpr(st.expr), err: '' }; } catch (e) { return { v: null, err: e.message }; } }
+  function recalc() {
+    var ev = evalNow(), ri = rateInfo(), o = opts(), cur = st.cur, h2f = st.dir === 'h2f', inCur = h2f ? home : cur;
+    q('#cexpr').textContent = st.expr.replace(/\*/g, '×') || ' ';
+    var res = q('#cres'), txt = ev.err ? ev.err : (ev.v == null ? '0' : TPCalc.fmt(ev.v)); res.textContent = txt; res.style.fontSize = 'calc(var(--u)*' + (txt.length > 14 ? 24 : txt.length > 10 ? 30 : 38) + 'px)'; res.style.color = ev.err ? 'var(--danger)' : '';
+    var dual = q('#cdual'), tot = q('#ctot'); tot.innerHTML = ''; dual.textContent = ''; var r = null;
+    if (ev.v != null) {
+      r = TPCalc.compute(ev.v, o);
+      if (h2f) dual.textContent = r.foreign == null ? home + ' ' + TPCalc.fmt(ev.v) : TPCalc.moneyHome(ev.v, home) + ' ≈ ' + TPCalc.money(r.foreign, cur);
+      else dual.textContent = TPCalc.money(r.foreign, cur) + (r.home == null ? '' : ' = ' + TPCalc.moneyHome(r.home, home));
+      var L = [];
+      if (!h2f) {
+        if (Number(st.disc) > 0 && Number(st.disc) < 100) L.push(['折扣 ' + st.disc + '% 後', TPCalc.money(r.afterDisc, cur)]);
+        if (st.taxMode !== 'none') L.push(['稅調整後', TPCalc.money(r.foreign, cur)]);
+        if (r.feeAmt) L.push(['刷卡手續費 ' + st.fee + '%', TPCalc.moneyHome(r.feeAmt, home)]);
+        if (r.feeAmt) L.push(['含手續費合計', TPCalc.moneyHome(r.homeTotal, home)]);
+        if (r.n) L.push(['每人（÷' + r.n + '）', TPCalc.money(r.perForeign, cur) + (r.perHome != null ? ' = ' + TPCalc.moneyHome(r.perHome, home) : '')]);
+      }
+      tot.innerHTML = L.map(function (l) { return '<div><span>' + esc(l[0]) + '</span><b>' + esc(l[1]) + '</b></div>'; }).join('');
+    }
+    q('#cinfo').textContent = ri.text + (h2f ? '（反向：輸入的是 ' + home + '）' : '');
+    var okv = ev.v != null && r && r.foreign != null && (h2f ? r.foreign > 0 : true);
+    q('#csave').disabled = !okv; var rec = q('#crec'); if (rec) rec.disabled = !okv;
+    return { ev: ev, r: r, ri: ri };
+  }
+  function buildSelects() {
+    var cs = q('#ccur'); cs.innerHTML = curs.map(function (c) { return '<option value="' + esc(c) + '"' + (c === st.cur ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+    by = {}; RD.rates.forEach(function (x) { by[x.bank + '|' + x.cur] = x; });
+    var pool = RD.selected.length ? RD.banks.filter(function (b) { return RD.selected.indexOf(b.id) >= 0; }) : RD.banks, opt = pool.filter(function (b) { return by[b.id + '|' + st.cur]; });
+    var list = (home === 'TWD' ? opt : []).concat([{ id: 'trip', name: '旅程匯率' }]);
+    if (st.auto || !list.some(function (b) { return b.id === st.bank; })) st.bank = list[0].id;
+    q('#cbank').innerHTML = list.map(function (b) { return '<option value="' + esc(b.id) + '"' + (b.id === st.bank ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('');
+    q('#ctype').value = st.type; q('#ctype').style.display = st.bank === 'trip' ? 'none' : '';
+    q('#ccur').value = st.cur; q('#ctax').value = st.taxMode; q('#ctaxp').value = st.taxPct; q('#ctaxpw').hidden = st.taxMode !== 'addc'; q('#cdisc').value = st.disc; q('#csplit').value = st.split; q('#cfee').value = st.fee; q('#cfeeon').checked = st.feeOn; q('#clabel').value = st.label;
+  }
+  function press(k) {
+    var e = st.expr, last = e.slice(-1), isOp = function (c) { return '+-×÷'.indexOf(c) >= 0 && c !== ''; };
+    if (st.justEq && /[\d.]/.test(k)) e = '';                         // typing a digit right after "=" starts over; an operator continues from the result
+    st.justEq = false;
+    if (k === 'AC') { e = ''; st.disc = ''; st.split = ''; q('#cdisc').value = ''; q('#csplit').value = ''; }
+    else if (k === '⌫') e = e.slice(0, -1);
+    else if (k === '=') { var ev = evalNow(); if (ev.v != null) { e = String(ev.v); st.justEq = true; } else if (ev.err) toast(ev.err); }
+    else if (k === '( )') { var o = (e.match(/\(/g) || []).length, c = (e.match(/\)/g) || []).length; if (o > c && /[\d)%]$/.test(e)) e += ')'; else e += (/[\d)%]$/.test(e) ? '×' : '') + '('; }
+    else if (isOp(k)) {
+      if (!e) { if (k === '-') e = '-'; }
+      else if (isOp(last) || last === '(') { if (last === '(' ) { if (k === '-') e += '-'; } else e = e.slice(0, -1) + k; }
+      else if (last === '.') e = e.slice(0, -1) + k; else e += k;
+    } else if (k === '%') { if (/[\d)]$/.test(e)) e += '%'; }
+    else if (k === '.') { var seg = e.split(/[+\-×÷()%]/).pop(); if (seg.indexOf('.') < 0) e += (seg === '' ? (/[)%]$/.test(e) ? '×0' : '0') : '') + '.'; }
+    else { // digit
+      var seg2 = e.split(/[+\-×÷()%]/).pop();
+      if (/[)%]$/.test(e)) e += '×';
+      if (seg2 === '0' && k === '0') return recalc();
+      if (seg2 === '0' && k !== '0') e = e.slice(0, -1);
+      if (seg2.replace('.', '').length >= 13) return;
+      e += k;
+    }
+    st.expr = e; recalc();
+  }
+  Array.prototype.forEach.call(el.querySelectorAll('.kp button'), function (b) { b.onclick = function () { press(b.getAttribute('data-k')); }; });
+  onKey = function (ev) {
+    if (!document.body.contains(el) || /^(INPUT|SELECT|TEXTAREA)$/.test((ev.target || {}).tagName || '')) { if (ev.key === 'Escape') close(); return; }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var k = ev.key;
+    if (k === 'Escape') return close();
+    if (/^[0-9.]$/.test(k) || /^[+\-%()]$/.test(k)) { ev.preventDefault(); press(k === '(' || k === ')' ? '( )' : k); }
+    else if (k === '*' || k === 'x') { ev.preventDefault(); press('×'); } else if (k === '/') { ev.preventDefault(); press('÷'); }
+    else if (k === 'Enter' || k === '=') { ev.preventDefault(); press('='); } else if (k === 'Backspace') { ev.preventDefault(); press('⌫'); } else if (k === 'Delete') press('AC');
+  };
+  document.addEventListener('keydown', onKey);
+  function pref() { CP.bank = st.bank; CP.type = st.type; CP.taxMode = st.taxMode; CP.taxPct = st.taxPct; CP.fee = st.fee; CP.feeOn = st.feeOn; CP.cur = CP.cur || {}; CP.cur[S.tripId] = st.cur; cpSave(); }
+  q('#ccur').onchange = function () { st.cur = this.value; buildSelects(); pref(); recalc(); };
+  q('#cbank').onchange = function () { st.auto = false; st.bank = this.value; q('#ctype').style.display = st.bank === 'trip' ? 'none' : ''; pref(); recalc(); };
+  q('#ctype').onchange = function () { st.type = this.value; pref(); recalc(); };
+  q('#cswap').onclick = function () { st.dir = st.dir === 'f2h' ? 'h2f' : 'f2h'; q('#cswap').classList.toggle('on', st.dir === 'h2f'); recalc(); };
+  q('#ctax').onchange = function () { st.taxMode = this.value; q('#ctaxpw').hidden = st.taxMode !== 'addc'; pref(); recalc(); };
+  [['#ctaxp', 'taxPct'], ['#cdisc', 'disc'], ['#csplit', 'split'], ['#cfee', 'fee'], ['#clabel', 'label']].forEach(function (p) { q(p[0]).oninput = function () { st[p[1]] = this.value; pref(); recalc(); }; });
+  q('#cfeeon').onchange = function () { st.feeOn = this.checked; pref(); recalc(); };
+  q('.cadv').ontoggle = function () { CP.adv = this.open; cpSave(); };
+  q('#cswap').classList.toggle('on', st.dir === 'h2f');
+  function snapshot() {         // what gets stored / recorded
+    var c = recalc(); if (!c.ev || c.ev.v == null || !c.r || c.r.foreign == null) return null;
+    var o = opts(), foreign = c.r.foreign, h2f = st.dir === 'h2f';
+    var ex = { dir: st.dir }; if (!h2f) { if (Number(st.disc) > 0) ex.disc = Number(st.disc); if (st.taxMode !== 'none') { ex.tax = st.taxMode; if (st.taxMode === 'addc') ex.taxPct = Number(st.taxPct) || 0; } if (c.r.n) ex.split = c.r.n; if (st.feeOn) { ex.fee = Number(st.fee) || 0; ex.total = c.r.homeTotal; } }
+    return { label: st.label.trim(), expr: st.expr || String(c.ev.v), amount: foreign, currency: st.cur, twd: h2f ? c.ev.v : c.r.home, rate: o.rate, bank: c.ri.src === 'bank' ? st.bank : '', rate_type: c.ri.src === 'bank' ? st.type : (c.ri.src === 'trip' ? 'trip' : ''), extras: ex };
+  }
+  function recordExpense(sn, noteExtra) {
+    var ex = sn.extras || {}, bits = ['計算機：' + sn.expr];
+    if (ex.disc) bits.push('折扣 ' + ex.disc + '%'); if (ex.tax) bits.push('稅調整 ' + ex.tax + (ex.taxPct ? ' ' + ex.taxPct + '%' : '')); if (ex.split) bits.push('分 ' + ex.split + ' 人');
+    return api('POST', '/api/trips/' + S.tripId + '/expenses', { title: sn.label || '購物', amount: sn.amount, currency: sn.currency, category: '購物', date: new Date().toISOString().slice(0, 10), paid_by: myName(), note: bits.join('，') + (noteExtra || '') });
+  }
+  q('#csave').onclick = function () {
+    var sn = snapshot(); if (!sn) return; var b = this; b.disabled = true;
+    api('POST', '/api/trips/' + S.tripId + '/calc', sn).then(function () { toast('已存到歷史紀錄'); }).catch(function (e) { toast(navigator.onLine ? e.message : '離線中，現在無法存歷史紀錄（計算機仍可使用）'); }).then(function () { b.disabled = false; });
+  };
+  var rb = q('#crec'); if (rb) rb.onclick = function () {
+    var sn = snapshot(); if (!sn) return; var b = this; b.disabled = true;
+    recordExpense(sn).then(function () { toast('已記為費用：' + TPCalc.money(sn.amount, sn.currency)); return reload(); }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
+  };
+  /* history */
+  var hv = q('#chist'), mv = q('#cmain'), showingHist = false;
+  function showHist(on) { showingHist = on; hv.hidden = !on; mv.hidden = on; q('.hd span').textContent = on ? '計算歷史' : '旅遊計算機'; q('[data-hist]').innerHTML = on ? ic('calculator') : ic('history'); q('[data-hist]').title = on ? '回計算機' : '歷史紀錄'; if (on) loadHist(); }
+  function loadHist() {
+    hv.innerHTML = '<div class="empty">載入中…</div>';
+    api('GET', '/api/trips/' + S.tripId + '/calc').then(function (j) {
+      if (!j.rows.length) { hv.innerHTML = '<div class="empty">還沒有紀錄。算好之後按「存」就會出現在這裡，旅伴也看得到。</div>'; return; }
+      hv.innerHTML = '<div class="hlist">' + j.rows.map(function (r) {
+        var ex = {}; try { ex = JSON.parse(r.extras || '{}'); } catch (e) {}
+        var home2 = r.twd != null ? ' → ' + TPCalc.moneyHome(r.twd, ex.dir === 'h2f' ? home : home) : '';
+        return '<div class="card hrow"><div class="b" data-use="' + r.id + '" tabindex="0" role="button"><b>' + esc(r.label || r.expr) + '</b><div class="sub">' + esc(TPCalc.money(r.amount, r.currency) + home2 + (ex.total && ex.fee ? '（含手續費 ' + TPCalc.moneyHome(ex.total, home) + '）' : '')) + '</div><div class="sub">' + esc(String(r.created_by).split('@')[0] + '・' + fmtTime(r.created_at) + (r.label ? '・' + r.expr : '')) + '</div></div>' +
+          (canEdit() ? '<button class="ib" data-hrec="' + r.id + '" title="記為費用" aria-label="記為費用">' + ic('wallet') + '</button>' : '') + (r.created_by === j.me || S.d.role === 'owner' ? '<button class="ib" data-hdel="' + r.id + '" title="刪除" aria-label="刪除">' + ic('trash') + '</button>' : '') + '</div>';
+      }).join('') + '</div>';
+      var byId = {}; j.rows.forEach(function (r) { byId[r.id] = r; });
+      Array.prototype.forEach.call(hv.querySelectorAll('[data-use]'), function (b) { b.onclick = function () { reuse(byId[b.getAttribute('data-use')]); }; });
+      Array.prototype.forEach.call(hv.querySelectorAll('[data-hdel]'), function (b) { b.onclick = function () { api('DELETE', '/api/calc/' + b.getAttribute('data-hdel')).then(loadHist).catch(function (e) { toast(e.message); }); }; });
+      Array.prototype.forEach.call(hv.querySelectorAll('[data-hrec]'), function (b) { b.onclick = function () { var r = byId[b.getAttribute('data-hrec')]; if (saved[r.id]) return toast('這筆已經記過了'); b.disabled = true; recordExpense({ label: r.label, expr: r.expr, amount: r.amount, currency: r.currency, extras: (function () { try { return JSON.parse(r.extras || '{}'); } catch (e) { return {}; } })() }).then(function () { saved[r.id] = 1; toast('已記為費用：' + TPCalc.money(r.amount, r.currency)); return reload(); }).catch(function (e) { toast(e.message); b.disabled = false; }); }; });
+    }).catch(function (e) { hv.innerHTML = '<div class="empty">' + esc(navigator.onLine ? e.message : '離線中，看不到歷史紀錄') + '</div>'; });
+  }
+  function reuse(r) {
+    var ex = {}; try { ex = JSON.parse(r.extras || '{}'); } catch (e) {}
+    st.cur = curs.indexOf(r.currency) >= 0 ? r.currency : st.cur; st.expr = r.expr || String(r.amount); st.label = r.label || ''; st.dir = ex.dir === 'h2f' ? 'h2f' : 'f2h';
+    st.disc = ex.disc ? String(ex.disc) : ''; st.taxMode = ex.tax || 'none'; st.taxPct = ex.taxPct ? String(ex.taxPct) : ''; st.split = ex.split ? String(ex.split) : ''; if (ex.fee) { st.fee = String(ex.fee); st.feeOn = true; } st.justEq = false;
+    if (r.bank) { st.auto = false; st.bank = r.bank; if (r.rate_type && r.rate_type !== 'trip') st.type = r.rate_type; }
+    buildSelects(); q('#cswap').classList.toggle('on', st.dir === 'h2f'); showHist(false); recalc();
+  }
+  q('[data-hist]').onclick = function () { showHist(!showingHist); };
+  buildSelects(); recalc();
+  loadRatesData().then(function (d) { RD = d; if (!document.body.contains(el)) return; buildSelects(); recalc(); });
+}
+
+/* ---------- 旅遊發票：拍照／選照片 -> AI 辨識 -> 檢查 -> 存成費用 ---------- */
+var RCPT_MSG = { not_receipt: '這張看起來不是收據或發票。請重拍，或手動輸入。', unreadable: '看不清楚金額。請靠近一點、光線充足、把收據攤平再拍，或手動輸入。', bad_json: '辨識結果怪怪的，請再試一次，或手動輸入。' };
+function loadBitmap(file) {
+  if (window.createImageBitmap) return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () { return viaImg(); });
+  return viaImg();
+  function viaImg() { return new Promise(function (res, rej) { var u = URL.createObjectURL(file), im = new Image(); im.onload = function () { URL.revokeObjectURL(u); res(im); }; im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('讀不到這張照片（HEIC 請改用相機直接拍）')); }; im.src = u; }); }
+}
+function shrinkPhoto(file, maxSide) {          // -> {blob, dataUrl}: JPEG, longest side <= maxSide (1600), under ~2.6 MB
+  return loadBitmap(file).then(function (bm) {
+    var w = bm.width, h = bm.height, k = Math.min(1, maxSide / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height);
+    function enc(qv) { return new Promise(function (res) { c.toBlob(function (b) { res(b); }, 'image/jpeg', qv); }); }
+    return enc(0.82).then(function (b) { return b && b.size > 2.6 * 1024 * 1024 ? enc(0.62) : b; });
+  }).then(function (blob) { if (!blob) throw new Error('照片處理失敗'); return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res({ blob: blob, dataUrl: fr.result }); }; fr.readAsDataURL(blob); }); });
+}
+function scanStart() {
+  var el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = '<div class="sheet glass glass2" role="dialog" aria-label="掃發票"><div class="hd"><span>掃發票</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="scanb"><div class="sub">拍下或選擇收據／發票（日本レシート、台灣發票、其他都可以），AI 會幫你填好金額、日期和品項，你確認後再存成費用。</div>' +
+    '<div class="scanrow"><label class="btn primary scanbtn">' + ic('camera') + '拍照<input type="file" accept="image/*" capture="environment" hidden id="rc1"></label><label class="btn scanbtn">' + ic('image') + '選照片（可多張）<input type="file" accept="image/*" multiple hidden id="rc2"></label></div>' +
+    '<div class="sub" style="margin-top:10px">照片會送到 AI 辨識，不會公開；照片本身預設不留存，你可以在確認畫面勾選「保留照片」。</div></div></div>';
+  document.body.appendChild(el);
+  var close = function () { el.remove(); document.removeEventListener('keydown', k); }, k = function (e) { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', k); el.addEventListener('mousedown', function (e) { if (e.target === el) close(); }); el.querySelector('[data-x]').onclick = close;
+  ['rc1', 'rc2'].forEach(function (id) { el.querySelector('#' + id).onchange = function () { var fl = Array.prototype.slice.call(this.files); close(); if (fl.length) scanRun(fl.slice(0, 8)); }; });
+}
+function scanRun(files) {
+  var n = files.length, saved = 0;
+  files.reduce(function (p, f, i) { return p.then(function () { return scanOne(f, i + 1, n).then(function (ok) { if (ok) saved++; }); }); }, Promise.resolve()).then(function () { if (saved) { toast('已記 ' + saved + ' 筆費用'); return reload(); } });
+}
+function scanOne(file, idx, total) {
+  return new Promise(function (done) {
+    var t = S.d.trip, curs = tripCurs(), photo = null, el = document.createElement('div'); el.className = 'scrim';
+    el.innerHTML = '<div class="sheet glass glass2" role="dialog" aria-label="發票確認"><div class="hd"><span>發票' + (total > 1 ? ' ' + idx + '/' + total : '') + '</span><button class="ib" data-x title="略過這張" aria-label="略過這張">' + ic('x') + '</button></div>' +
+      '<div class="rv"><img class="rthumb" alt="收據照片" id="rimg"><div class="rstat" id="rstat"><div>處理照片…</div></div></div>' +
+      '<div class="bd"><label class="f w">店家／項目<input name="title" maxlength="120"></label><label class="f">金額<input name="amount" type="number" step="any" inputmode="decimal"></label><label class="f">幣別<select name="currency"></select></label>' +
+      '<label class="f">日期<input name="date" type="date"></label><label class="f">分類<select name="category">' + CATS.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="f">誰付的<input name="paid_by" maxlength="40"></label><label class="f w">備註（品項明細）<textarea name="note" maxlength="500"></textarea></label>' +
+      '<label class="f w chk2"><span>保留這張照片（存到「清單」檔案，費用會附上收據）</span><input type="checkbox" name="keep"></label></div><div class="err" style="padding:0 18px"></div>' +
+      '<div class="ft"><button class="btn" data-skip>略過這張</button><button class="btn primary" data-ok disabled>儲存費用</button></div></div>';
+    document.body.appendChild(el);
+    var q = function (s) { return el.querySelector(s); }, F = function (n) { return el.querySelector('[name="' + n + '"]'); }, er = q('.err'), ok = q('[data-ok]');
+    var finish = function (v) { el.remove(); document.removeEventListener('keydown', kk); done(v); }, kk = function (e) { if (e.key === 'Escape') finish(false); };
+    document.addEventListener('keydown', kk); q('[data-x]').onclick = function () { finish(false); }; q('[data-skip]').onclick = function () { finish(false); };
+    function fillCurs(sel) { var l = curs.slice(); if (sel && l.indexOf(sel) < 0) l.push(sel); F('currency').innerHTML = l.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); F('currency').value = sel || l[0]; }
+    fillCurs(curs[0]); F('date').value = new Date().toISOString().slice(0, 10); F('paid_by').value = myName(); F('category').value = '購物'; F('keep').checked = !!CP.keepPhoto;
+    function manual(msg) { q('#rstat').innerHTML = '<div class="warnline">' + esc(msg) + '</div>' + (photo ? '<div class="links"><button class="btn" data-again>重新辨識</button></div>' : '') + '<div class="sub">也可以直接手動填寫下面的欄位。</div>'; ok.disabled = false; var a = q('[data-again]'); if (a) a.onclick = run; }
+    function run() {
+      q('#rstat').innerHTML = '<div><span class="spin"></span> AI 辨識中…（約 5–20 秒）</div>'; ok.disabled = true; er.textContent = '';
+      api('POST', '/api/trips/' + S.tripId + '/receipt', { image: photo.dataUrl, currencies: curs }).then(function (j) {
+        var r = j.r || {};
+        if (!r.ok) return manual(RCPT_MSG[r.problem] || RCPT_MSG.bad_json);
+        F('title').value = r.merchant; F('amount').value = r.total; fillCurs(r.currency); if (r.date) F('date').value = r.date; F('category').value = CATS.indexOf(r.category) >= 0 ? r.category : '其他';
+        var lines = []; if (r.tax != null || r.payment) lines.push([r.tax != null ? '稅 ' + r.tax : '', r.payment || ''].filter(Boolean).join('・'));
+        (r.items || []).forEach(function (x) { lines.push(x.name + (x.qty > 1 ? ' ×' + x.qty : '') + (x.price != null ? '  ' + x.price : '')); });
+        F('note').value = lines.join('\n').slice(0, 500);
+        var warn = []; if (curs.indexOf(r.currency) < 0) warn.push('幣別 ' + r.currency + ' 不在這趟旅程的匯率裡，合計不會計入，請到設定加上匯率'); if (r.confidence < 0.5) warn.push('辨識信心偏低，請仔細核對'); if (r.provider === 'workers-ai') warn.push('使用內建備援辨識，請核對金額');
+        q('#rstat').innerHTML = '<div class="okline">' + ic('check') + '辨識完成，請核對後儲存</div>' + warn.map(function (w) { return '<div class="warnline">' + esc(w) + '</div>'; }).join(''); ok.disabled = false;
+      }).catch(function (e) { if (e.message === 'login') return; manual(e.message || '辨識失敗'); });
+    }
+    ok.onclick = function () {
+      var v = {}; Array.prototype.forEach.call(el.querySelectorAll('[name]'), function (i) { v[i.name] = i.type === 'checkbox' ? i.checked : i.value; });
+      if (!v.title.trim() || !(Number(v.amount) > 0)) { er.textContent = '請填店家與金額'; return; }
+      ok.disabled = true; er.textContent = ''; CP.keepPhoto = !!v.keep; cpSave();
+      var up = Promise.resolve(null);
+      if (v.keep && photo) up = fetch('/api/trips/' + S.tripId + '/files?name=' + encodeURIComponent(('收據-' + (v.date || 'x') + '-' + v.title.trim().replace(/[\\/"\r\n.]/g, '_').slice(0, 30) + '.jpg')) + '&note=' + encodeURIComponent(v.title.trim().slice(0, 60)), { method: 'POST', body: photo.blob, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw new Error(j.error); return j.id; }).catch(function (e) { toast('照片沒存成功（' + e.message + '），費用仍會儲存'); return null; });
+      up.then(function (fid) { return api('POST', '/api/trips/' + S.tripId + '/expenses', { title: v.title.trim(), amount: Number(v.amount), currency: v.currency, date: v.date || null, category: v.category, paid_by: v.paid_by, note: v.note, file_id: fid }); })
+        .then(function () { finish(true); }).catch(function (e) { er.textContent = e.message; ok.disabled = false; });
+    };
+    shrinkPhoto(file, 1600).then(function (p) { photo = p; q('#rimg').src = p.dataUrl; run(); }).catch(function (e) { manual(e.message || '照片處理失敗'); });
   });
 }
 

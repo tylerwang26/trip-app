@@ -1,6 +1,6 @@
 {
   // trip-app: 旅遊管理 (Tyler Artifacts).  Deploy: npx wrangler deploy   ·   DB: npx wrangler d1 migrations apply trip-app --remote
-  // Secret (Tyler sets it): npx wrangler secret put RESEND_API_KEY
+  // Secrets (Tyler sets them): npx wrangler secret put RESEND_API_KEY   ·   optional receipt-recognition key: OPENAI_API_KEY (or GOOGLE_API_KEY / ANTHROPIC_API_KEY, same names as cal-api)
   "name": "trip-app",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
@@ -10,6 +10,7 @@
     { "binding": "DB", "database_name": "trip-app", "database_id": "<YOUR_D1_DATABASE_ID>", "migrations_dir": "migrations" }
   ],
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "ai": { "binding": "AI" },          // v0.19: Workers AI = keyless fallback for receipt recognition (OPENAI_API_KEY / GOOGLE_API_KEY / ANTHROPIC_API_KEY win when set)
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "trip-app-files" }],
   "vars": {
     "MAIL_FROM": "Trip <noreply@your-domain.example>",
