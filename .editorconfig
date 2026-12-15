@@ -1,0 +1,13 @@
+# 2026-12-15 (Tyler: 跨平台一律 LF)
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+[*.{bat,cmd}]
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false

@@ -1,0 +1,34 @@
+# 2026-12-15 (Tyler: 跨平台一律 LF): text files are stored AND checked out with LF on Windows / macOS / Linux.
+# Only the Windows-only batch files keep CRLF (cmd.exe needs it).  Binary types are listed so they are never touched.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.7z binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.mp3 binary
+*.mp4 binary
+*.m4a binary
+*.wav binary
+*.glb binary
+*.gltf text
+*.vrm binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.sqlite binary
+*.db binary
