@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.19 2026-12-15 (v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.20 2026-12-15 (v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -99,6 +99,19 @@ label.chk2{flex-direction:row;align-items:center;justify-content:space-between;g
 .rstat{flex:1;min-width:0;font-size:calc(var(--u)*14px)}.okline{display:flex;gap:6px;align-items:center;color:var(--ok);font-weight:700}.warnline{color:var(--warn);font-weight:600;margin-top:4px}
 .spin{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:sp .8s linear infinite;vertical-align:-2px}@keyframes sp{to{transform:rotate(360deg)}}
 @media (max-width:520px){.calc{max-width:100%}}
+/* v0.20 退稅 (tax refund): calculator tab, guide sheet, shop rows */
+.cseg{display:flex;gap:4px;margin:10px 14px 0;padding:4px;border-radius:999px;background:var(--field)}
+.cseg button{flex:1;border:0;background:transparent;border-radius:999px;height:calc(var(--u)*38px);font-weight:700;color:var(--sub);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;font-size:calc(var(--u)*14.5px)}
+.cseg button.on{background:var(--well);box-shadow:inset 0 2px 5px var(--lo);color:var(--accent)}.cseg[hidden]{display:none}
+.tfp{padding:10px 14px calc(16px + env(safe-area-inset-bottom))}.tfp .cgrid{padding:8px 0}.tfp .card{margin:10px 0}.tfp .ctot div{flex-direction:column;gap:0;align-items:stretch;margin-top:6px}.tfp .ctot b{text-align:left;min-width:0;overflow-wrap:anywhere}
+.tfstate{display:flex;align-items:center;gap:6px;font-weight:800;margin-bottom:6px;font-size:calc(var(--u)*16px)}.tfok{color:var(--ok)}.tfno{color:var(--warn)}.tfok svg,.tfno svg{width:calc(var(--u)*18px);height:calc(var(--u)*18px)}
+.tfline{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:5px 0;font-size:calc(var(--u)*14px);flex-wrap:wrap}.tfline b{display:inline-flex;align-items:center;gap:4px}
+.tfdisc{margin-top:8px;font-size:calc(var(--u)*13px)}.tfdisc a,.tfshop .sub a{color:var(--accent);text-decoration:underline}
+.tfg{max-width:640px}.tfgb{padding:12px 14px calc(16px + env(safe-area-inset-bottom))}.tfgb .card{margin:0 0 12px}.tfwarn{border-left:4px solid var(--warn)}
+.tfl{margin:8px 0 0;padding-left:1.3em;font-size:calc(var(--u)*14.5px);color:var(--sub)}.tfl li{margin:5px 0}
+.tfc{padding:9px 0;border-bottom:1px solid var(--line);font-size:calc(var(--u)*14.5px);color:var(--ink)}
+.tfd summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;font-size:calc(var(--u)*15px)}.tfd summary{justify-content:space-between;gap:8px}.tfd summary span:first-child{flex:1;min-width:0}.tfd summary .tag{flex:none;margin:0;white-space:nowrap}.tfshop{padding:8px 0;border-top:1px solid var(--line)}.tfshop a{color:var(--accent);font-weight:700}
+.vlinks .tfnone{margin:6px 0;color:#cbd0de;font-size:calc(var(--u)*13.5px)}
 @media (prefers-reduced-transparency:reduce){.glass{background:var(--glass-strong);-webkit-backdrop-filter:none;backdrop-filter:none}}
 </style>
 </head>
@@ -127,7 +140,9 @@ var ICON = { // Lucide, stroke 2
   foot: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
   tram: '<rect width="16" height="16" x="4" y="3" rx="2"/><path d="M4 11h16"/><path d="M12 3v8"/><path d="m8 19-2 3"/><path d="m18 22-2-3"/><path d="M8 15h.01"/><path d="M16 15h.01"/>',
   home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-  zin: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>', zout: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M8 11h6"/>', dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>', route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>'
+  zin: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>', zout: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M8 11h6"/>', dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>', route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+  taxfree: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m15 9-6 6"/><path d="M9 9h.01"/><path d="M15 15h.01"/>',
+  locate: '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>'
 };
 var ic = function (n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>'; };
 var KIND = { flight: '機票', hotel: '住宿', transport: '交通', doc: '文件', spot: '景點', meal: '餐食', event: '行程', todo: '待辦' };
@@ -299,7 +314,7 @@ function itemViewer(it) {
   var g = function (u, t, sm) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(t) + '<small>' + esc(sm) + '</small></a>'; };
   var extra = '<div class="vlinks">' + (web.length || it.url ? '<h3>網路連結</h3>' + (it.url ? a({ t: '行程備註連結', u: it.url }) : '') + web.map(a).join('') : '') +
     (blog.length ? '<h3>旅遊部落客推薦（台灣優先）</h3>' + blog.map(a).join('') : '') +
-    '<h3>自己再找</h3>' + g('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q), 'Google 圖片搜尋', q) + g('https://www.google.com/search?q=' + encodeURIComponent(q + ' 遊記 心得 site:pixnet.net'), '痞客邦（台灣部落客）遊記', q) + g('https://www.google.com/search?q=' + encodeURIComponent(q + ' 推薦 部落格 台灣'), '台灣部落格推薦', q) + '</div>';
+    tfPlaceSection(it) + '<h3>自己再找</h3>' + g('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q), 'Google 圖片搜尋', q) + g('https://www.google.com/search?q=' + encodeURIComponent(q + ' 遊記 心得 site:pixnet.net'), '痞客邦（台灣部落客）遊記', q) + g('https://www.google.com/search?q=' + encodeURIComponent(q + ' 推薦 部落格 台灣'), '台灣部落格推薦', q) + '</div>';
   var u = imgSrc(it), gal = imagesOf(it).filter(function (x) { return x !== u; });
   if (gal.length) extra = '<div class="vgal">' + [u].concat(gal).map(function (x) { return '<img loading="lazy" referrerpolicy="no-referrer" alt="" src="' + esc(x) + '" data-big="' + esc(x) + '">'; }).join('') + '</div>' + extra;
   if (!u && gal.length) u = gal.shift() && imagesOf(it)[0];
@@ -428,6 +443,8 @@ function planTab(d) {
   var html = '';
   var L = homeLegs(d); LEGS = L ? L.out.concat(L.back) : [];
   if (!S.home && canEdit() && d.items.some(function (i) { return i.lat != null; })) html += '<div class="card"><span class="mico" aria-hidden="true">' + ic('home') + '</span><b>設定「我的家」</b><div class="sub">到「設定」填你家的位置，就會自動補上「家 ↔ 機場 ↔ 第一個／最後一個景點」的交通建議。</div><div class="links"><a class="lk" href="#" data-gohome>前往設定</a></div></div>';
+  var tr = tfRule();
+  if (tr) html += '<div class="card"><span class="mico" aria-hidden="true">' + ic('taxfree') + '</span><b style="font-size:calc(var(--u)*18px);font-weight:800">退稅指南・' + esc(tr.name) + '</b><div class="sub">' + '先付含稅價，離境時海關確認後才退款；同一家店、同一天未稅合計 ' + tr.sym + tr.min.amount.toLocaleString('en-US') + ' 以上才能退。預估值，以現場為準。</div><div class="links"><a class="lk" href="#" data-tfguide>' + ic('taxfree') + '怎麼退・附近免稅店</a><a class="lk" href="#" data-tfcalc>' + ic('calculator') + '退稅試算</a></div></div>';
   html += days.map(function (day, idx) {
     var list = (byDay[day] || []).slice().sort(function (a, b) { return (a.it.time || (a.out ? '09:00' : '99:99')).localeCompare(b.it.time || (b.out ? '09:00' : '99:99')); });
     var pre = L ? L.out.map(function (l, i) { return l.date === day ? legCard(l, LEGS.indexOf(l)) : ''; }).join('') : '', post = L ? L.back.map(function (l) { return l.date === day ? legCard(l, LEGS.indexOf(l)) : ''; }).join('') : '';
@@ -522,7 +539,7 @@ function costTab(d) {
   var by = {}, home = 0, miss = {}, cats = {};
   d.expenses.forEach(function (e) { by[e.currency] = (by[e.currency] || 0) + e.amount; var r = e.currency === t.currency ? 1 : fx[e.currency]; if (r) { home += e.amount * r; cats[e.category] = (cats[e.category] || 0) + e.amount * r; } else miss[e.currency] = 1; });
   var per = t.travelers > 1 ? home / t.travelers : 0;
-  var h = '<div class="links" style="margin:4px 0 12px">' + (canEdit() ? '<button class="btn primary" data-scan>' + ic('receipt') + '掃發票</button>' : '') + '<button class="btn" data-opencalc>' + ic('calculator') + '計算機</button></div><div class="tot"><div class="card"><span class="sub">合計（換算 ' + esc(t.currency) + '）</span><b>' + esc(money(Math.round(home), t.currency)) + '</b>' + (per ? '<span class="sub">每人約 ' + esc(money(Math.round(per), t.currency)) + '</span>' : '') + '</div>' +
+  var h = '<div class="links" style="margin:4px 0 12px">' + (canEdit() ? '<button class="btn primary" data-scan>' + ic('receipt') + '掃發票</button>' : '') + '<button class="btn" data-opencalc>' + ic('calculator') + '計算機</button>' + (tfRule() ? '<button class="btn" data-tfcalc>' + ic('taxfree') + '退稅試算</button>' : '') + '</div><div class="tot"><div class="card"><span class="sub">合計（換算 ' + esc(t.currency) + '）</span><b>' + esc(money(Math.round(home), t.currency)) + '</b>' + (per ? '<span class="sub">每人約 ' + esc(money(Math.round(per), t.currency)) + '</span>' : '') + '</div>' +
     Object.keys(by).map(function (c) { return '<div class="card"><span class="sub">' + esc(c) + ' 小計</span><b>' + esc(money(by[c])) + '</b></div>'; }).join('') + '</div>';
   if (Object.keys(miss).length) h += '<div class="sub" style="margin-bottom:8px">未設定匯率的幣別（' + esc(Object.keys(miss).join('、')) + '）未計入合計，請到「設定」填匯率。</div>';
   if (Object.keys(cats).length) h += '<div class="card"><div class="sub">分類</div>' + Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).map(function (c) { return '<div class="row" style="justify-content:space-between"><span>' + esc(c) + '</span><span>' + esc(money(Math.round(cats[c]), t.currency)) + '</span></div>'; }).join('') + '</div>';
@@ -971,15 +988,190 @@ function loadRatesData() {         // network first, then the copy kept in local
   });
 }
 
+/* ---------- v0.20 2026-12-15: 退稅 (tax refund) — data-driven rules per country + pure math + nearby shops ---------- */
+/*TPTAX-BEGIN*/
+// RULES: one entry per country, keyed by ISO-2.  To add a country: add an object with the same fields (only from official sources) — the calculator panel, the 退稅指南 and the place popup read everything from here.
+// min.basis 'pretax' = the minimum is judged on the amount WITHOUT tax; min.scope is shown to the user as text; rates[] are the selectable tax rates.
+var TAXRULES = {
+  asof: '2026-12-15',
+  disclaimer: '預估值，以現場為準：實際能否退稅、退多少與手續費由店家／退稅業者與海關認定。以下規則整理自日本官方網站，查詢日 2026-12-15。',
+  JP: {
+    id: 'JP', name: '日本', cur: 'JPY', sym: '¥', tz: 'Asia/Tokyo', asof: '2026-12-15',
+    detect: { cur: 'JPY', dest: /日本|japan|名古屋|東京|大阪|京都|飛驒|高山|白川/i },
+    system: '2026/11/1 起全面改為「退款制（Refund Method）」：購物時付含稅價，離境時海關確認帶出日本後，店家／退稅業者才把消費稅退給你。',
+    min: { amount: 5000, basis: 'pretax', scope: '同一家店、同一天、同一位旅客（同護照）的未稅合計 ≥ ¥5,000（含稅 ¥5,000 不算）' },
+    rates: [{ id: 'std', pct: 10, label: '10%（一般物品、酒類）' }, { id: 'food', pct: 8, label: '8%（食品、非酒類飲料）' }],
+    fee: { pct: 0, note: '官方沒有統一手續費：依店家／退稅業者而異。預設 0%，可自行填。例：ドン・キホーテ（PPIH 2026/10/5 公告）退款申請不收費，但選「機場領現金」要付退稅業者手續費。舊制頁面看到的 1.1–1.55% 是改制前資料，不要當現行數字。' },
+    deadlineDays: 90,
+    sign: 'Japan. Tax-free Shop',
+    links: [
+      { t: '觀光廳：什麼是退款制', u: 'https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00028.html' },
+      { t: '觀光廳：離境時的手續', u: 'https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00054.html' },
+      { t: '觀光廳：關於退款', u: 'https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00056.html' },
+      { t: '觀光廳：旅客 Q&A', u: 'https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00027.html' },
+      { t: '海關：退稅手續', u: 'https://www.customs.go.jp/kaigairyoko/taxrefund/jpn.htm' }
+    ],
+    facts: [
+      '對象：短期停留的外國旅客（停留未滿 6 個月、非居住者）。購物時要出示護照。',
+      '2026/11/1 起：不再分「一般物品／消耗品」，食品、飲料、化妝品也一樣可退；消耗品的專用密封袋、每日 ¥50 萬上限都已廢除。',
+      '起徵點：同一家店、同一天、未稅合計 ¥5,000 以上；不同分店不能合併。若店家把手續交給「免稅手續櫃台」，同一天在多家店的購買才可合併。',
+      '期限：購買日起 90 天內，離境時由海關確認。購買的東西必須自己帶出日本（數量以你能親自攜帶為限）。',
+      '同一張收據（一筆購買記錄）裡只要有一件沒帶到海關，整張收據都不能退。',
+      '排除：黃金、白金塊／幣，以及本來就免稅的商品。單件未稅 ¥100 萬以上，海關可能要求保證書或鑑定書。',
+      '在日本吃掉／喝掉／用掉的食品、化妝品等消耗品不能退；若已吃掉，不要用端口機，直接向海關櫃檯人員說明。',
+      '帶出機場免稅區（安檢後）店家買的東西是另一套制度，不在這裡退稅。'
+    ],
+    steps: [
+      '到掛有「Japan. Tax-free Shop」標誌的店購物，結帳前出示護照。',
+      '用含稅價付款，並依店內指示登記「退款方式」（信用卡、銀行帳戶、App 或機場領現金，依店家而異；有些店會給 QR code）。',
+      '離境當天、託運行李之前：到國際線出境大廳的「海關退稅端口（Customs Tax Refund Kiosk）」掃護照；在開放的機場也可改用 Visit Japan Web（要在出境大廳指定 Wi-Fi 範圍、安檢之前）。',
+      '綠燈＝完成；紅燈＝帶購買的東西到海關櫃台查驗。行李一旦託運就無法再辦，要先辦再託運。',
+      '海關確認後，由店家或其退稅業者依你登記的方式退款（海關不付款；到帳時間依方式而異）。'
+    ],
+    checklist: [
+      '護照（購物時、離境時都要）',
+      '要退稅的東西全部放在手提行李，離境手續辦完之前不要託運',
+      '同一張收據的東西要全部帶到：不要送人、不要先寄出',
+      '想在日本吃掉／用掉的東西，請分開結帳成另一張收據',
+      '收據與退款登記（QR code、信用卡）留好；海關不一定要收據，但退款要用',
+      '在機場預留時間：先辦海關退稅端口（或 Visit Japan Web）再報到託運；紅燈查驗要多留時間',
+      '信用卡姓名要和護照相同（部分店家／退稅業者的要求）'
+    ],
+    airports: {
+      NGO: { n: '中部國際機場（Centrair）', vjw: true }, NRT: { n: '成田機場', vjw: true }, HND: { n: '羽田機場', vjw: true }, KIX: { n: '關西機場', vjw: true },
+      FUK: { n: '福岡機場', vjw: true }, CTS: { n: '新千歲機場', vjw: true }, OKA: { n: '那霸機場', vjw: true }
+    },
+    airportNames: [[/中部|centrair|常滑/i, 'NGO'], [/成田|narita/i, 'NRT'], [/羽田|haneda/i, 'HND'], [/關西|关西|kansai/i, 'KIX'], [/福岡|fukuoka/i, 'FUK'], [/新千歲|新千岁|chitose/i, 'CTS'], [/那霸|naha/i, 'OKA']]
+  }
+};
+var TPTax = (function () {
+  function fix(x) { return Number(Number(x).toPrecision(12)); }
+  // one purchase line -> {pre, tax, incl}; consumption tax inside a tax-included price is rounded down (a shop rounds the tax fraction down)
+  function parts(entered, basis, rate) {
+    var tax, pre, incl;
+    if (basis === 'excl') { pre = entered; tax = Math.floor(fix(pre * rate)); incl = pre + tax; }
+    else { incl = entered; tax = Math.floor(fix(incl * rate / (1 + rate))); pre = incl - tax; }
+    return { pre: pre, tax: tax, incl: incl };
+  }
+  // prev = what the same person already bought at the same shop the same day ({pre, tax}); feePct = refund-operator fee on the refunded tax
+  function evaluate(rule, line, prev, feePct) {
+    var sumPre = prev.pre + line.pre, sumTax = prev.tax + line.tax, min = rule.min.amount, ok = sumPre >= min;
+    var gross = ok ? sumTax : 0, fee = ok ? Math.round(fix(gross * (Number(feePct) || 0) / 100)) : 0;
+    return { sumPre: sumPre, sumTax: sumTax, ok: ok, short: ok ? 0 : fix(min - sumPre), gross: gross, fee: fee, net: gross - fee, min: min };
+  }
+  function minIncl(rule, rate) { return Math.ceil(fix(rule.min.amount * (1 + rate))); }      // shelf (tax-included) price that just reaches the minimum, one-rate shop
+  function dayIn(tz, ms) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms || Date.now())); } catch (e) { return new Date(ms || Date.now()).toISOString().slice(0, 10); } }
+  function prevOf(rows, me, country, store, day) {
+    var s = String(store || '').trim().toLowerCase(), o = { pre: 0, tax: 0 };
+    if (!s) return o;
+    (rows || []).forEach(function (r) { if (r.tf_country === country && r.created_by === me && r.tf_store === s && r.tf_day === day) { o.pre += Number(r.tf_pretax) || 0; o.tax += Number(r.tf_tax) || 0; } });
+    return o;
+  }
+  function dist(la1, lo1, la2, lo2) { var p = Math.PI / 180, x = Math.sin((la2 - la1) * p / 2), y = Math.sin((lo2 - lo1) * p / 2), a = x * x + Math.cos(la1 * p) * Math.cos(la2 * p) * y * y; return 12742000 * Math.asin(Math.sqrt(a)); }
+  function near(data, lat, lon, maxM, limit) {
+    var out = (data.shops || []).map(function (s) { return { s: s, d: dist(lat, lon, s.lat, s.lon) }; }).filter(function (x) { return x.d <= maxM; }).sort(function (a, b) { return a.d - b.d; });
+    return out.slice(0, limit || 6);
+  }
+  function fmtDist(m) { return m < 1000 ? Math.round(m / 10) * 10 + ' 公尺' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' 公里'; }
+  return { parts: parts, evaluate: evaluate, minIncl: minIncl, dayIn: dayIn, prevOf: prevOf, dist: dist, near: near, fmtDist: fmtDist };
+})();
+/*TPTAX-END*/
+/*TFDATA-BEGIN*/
+var TF_DATA = { JP: {"v":1,"country":"JP","asof":"2026-12-15","source":{"name":"OpenStreetMap contributors（ODbL 1.0）","url":"https://www.openstreetmap.org/copyright","fetched":"2026-12-15","via":"Overpass API（maps.mail.ru 鏡像）"},"method":"依品牌名稱／Wikidata 品牌在名古屋、高山、古川、白川鄉周邊取出的分店座標；「該品牌辦理免稅」來自各品牌官網或新聞稿，但無法逐店確認","brands":{"donki":{"n":"ドン・キホーテ","zh":"唐吉訶德","cat":"綜合量販・藥妝・伴手禮","ev":"https://www.donki.com/en/tax_free/","note":"官網有免稅說明；PPIH 2026/10/5 公告：退款申請不收手續費，但選「機場領現金」要付退稅業者手續費"},"bic":{"n":"ビックカメラ","zh":"BicCamera","cat":"家電・相機・藥妝","ev":"https://www.biccamera.co.jp/pdf/news/2025/20250612.pdf","note":"集團公告全櫃檯可辦免稅（2025/6）；新制退款方式請於店內詢問"},"yodobashi":{"n":"ヨドバシカメラ","zh":"友都八喜","cat":"家電・相機","ev":"https://www.yodobashi.com/ec/support/news/2610280032675/index.html","note":"官方公告已因應新制；名古屋店屬「市中退稅服務」11 店之一（可先在店內領現金退稅，但出國時仍須海關確認，未通過會向登錄的信用卡扣回）"},"matsuzakaya":{"n":"松坂屋名古屋店","zh":"松坂屋","cat":"百貨公司","ev":"https://www.matsuzakaya.co.jp/nagoya/inbound/en/","note":"設免稅櫃台；官網各頁對櫃台樓層寫法不一（本館 6F／南館 3F），請先電洽 052-251-1111；舊制頁面曾標示手續費約 1.1–1.55%，新制請現場確認"},"uniqlo":{"n":"UNIQLO","zh":"優衣庫","cat":"服飾","ev":"https://www.uniqlo.com/jp/en/free-wifi/tax/payment.html","note":"官網有免稅頁；不同分店、同商場不同店不能合併計算；部分店不辦理，以店頭標示為準"},"loft":{"n":"ロフト","zh":"LOFT","cat":"雜貨・文具・美妝","ev":"https://www.loft.co.jp/zh-cn/tax_free.html","note":"約 24 間分店辦理免稅（2025/12 新聞稿）；是否含此店請看店頭標示"},"matsukiyo":{"n":"マツモトキヨシ","zh":"松本清","cat":"藥妝","ev":"https://www.matsukiyo.co.jp/store/online/search?campaign=ECP_0005","note":"官網店舖頁會標示「免税対応」，各店不同"},"muji":{"n":"無印良品","zh":"無印良品","cat":"生活雜貨・服飾","ev":"https://faq.muji.com/","note":"官方 FAQ：免稅依店舖而異，且只限購買當日受理"}},"shops":[{"b":"bic","n":"ビックカメラ","e":"Bic Camera","lat":35.17033,"lon":136.87957,"h":"Mo-Su 10:00-21:00","o":"n726531230"},{"b":"uniqlo","n":"ユニクロ","e":"UNIQLO","lat":35.14272,"lon":136.91693,"h":"","o":"n2090850531"},{"b":"matsukiyo","n":"マツモトキヨシ","e":"Matsumoto Kiyoshi","lat":35.16257,"lon":136.85184,"h":"","o":"n2320620683"},{"b":"matsukiyo","n":"マツモトキヨシ","e":"","lat":35.169,"lon":136.91133,"h":"","o":"n3264728162"},{"b":"donki","n":"MEGAドン・キホーテ","e":"MEGA Don Quijote","lat":35.22623,"lon":136.90885,"h":"09:00-05:00","o":"n3695075007"},{"b":"donki","n":"ドン・キホーテ","e":"Don Quijote","lat":35.17012,"lon":136.90645,"h":"24/7","o":"n4238538991"},{"b":"matsukiyo","n":"マツモトキヨシ","e":"Matsumoto Kiyoshi","lat":35.18435,"lon":136.82926,"h":"","o":"n4382019108"},{"b":"donki","n":"MEGAドン・キホーテ","e":"MEGA Don Quijote","lat":35.16678,"lon":136.8929,"h":"Mo-Su 10:00-24:00","o":"n5595654022"},{"b":"uniqlo","n":"ユニクロ","e":"UNIQLO","lat":35.19212,"lon":136.94069,"h":"","o":"n5619886449"},{"b":"bic","n":"コジマ電気 ビックカメラ","e":"","lat":35.12814,"lon":136.89638,"h":"","o":"n5712523022"},{"b":"donki","n":"ドン・キホーテ","e":"Don Quijote","lat":35.16841,"lon":136.93718,"h":"","o":"n9135587434"},{"b":"matsukiyo","n":"マツモトキヨシ","e":"Matsumoto Kiyoshi","lat":35.17163,"lon":136.90765,"h":"","o":"n10285463913"},{"b":"yodobashi","n":"ヨドバシカメラ","e":"Yodobashi Camera","lat":35.16959,"lon":136.90611,"h":"10:00-22:00","o":"n10556264202"},{"b":"matsuzakaya","n":"松坂屋本店南館","e":"Matsuzakaya","lat":35.16453,"lon":136.90787,"h":"","o":"n10556264203"},{"b":"donki","n":"ドン・キホーテ","e":"Don Quijote","lat":35.16472,"lon":136.907,"h":"","o":"n10556264204"},{"b":"matsuzakaya","n":"松坂屋本店本館","e":"Matsuzakaya","lat":35.16531,"lon":136.90791,"h":"","o":"n10556275717"},{"b":"uniqlo","n":"ユニクロ","e":"UNIQLO","lat":35.16848,"lon":136.90626,"h":"","o":"n10556275738"},{"b":"muji","n":"無印良品","e":"Muji","lat":35.16856,"lon":136.90554,"h":"","o":"n10556275739"},{"b":"muji","n":"無印良品","e":"MUJI","lat":35.22068,"lon":136.87389,"h":"","o":"n11618059755"},{"b":"loft","n":"ロフト","e":"Loft","lat":35.16816,"lon":136.90664,"h":"","o":"n11908872948"},{"b":"donki","n":"ドン・キホーテ","e":"Don Quijote","lat":35.15885,"lon":136.90538,"h":"","o":"n13901091918"},{"b":"yodobashi","n":"ヨドバシカメラ","e":"Yodobashi Camera","lat":35.16966,"lon":136.88401,"h":"","o":"n14210604716"},{"b":"donki","n":"MEGAドン・キホーテUNY","e":"","lat":35.11056,"lon":136.88655,"h":"","o":"w142376764"},{"b":"donki","n":"ドン・キホーテ","e":"Don Quijote","lat":35.11596,"lon":136.93759,"h":"08:00-24:00","o":"w895222507"},{"b":"uniqlo","n":"ユニクロ","e":"UNIQLO","lat":35.18409,"lon":136.9203,"h":"","o":"w1120554577"},{"b":"uniqlo","n":"ユニクロ","e":"UNIQLO","lat":36.13262,"lon":137.25448,"h":"Mo-Fr 11:00-20:00; Sa-Su 10:00-20:00","o":"n4880018922"}]} };
+/*TFDATA-END*/
+
+function tfRule() {          // the rule set that matches this trip (by currency or destination text), or null
+  if (!S.d) return null; var t = S.d.trip, curs = tripCurs(), hit = null;
+  Object.keys(TAXRULES).forEach(function (k) { var r = TAXRULES[k]; if (!r || !r.detect) return; if (!hit && (curs.indexOf(r.detect.cur) >= 0 || r.detect.dest.test(t.dest || ''))) hit = r; });
+  return hit;
+}
+function tfAirport(rule) {   // departure airport = the last flight of the trip
+  var fl = S.d.items.filter(function (i) { return i.kind === 'flight'; }).sort(function (a, b) { return ((a.date || '') + (a.time || '')).localeCompare((b.date || '') + (b.time || '')); });
+  var f = fl[fl.length - 1]; if (!f) return null;
+  var txt = [f.place, f.title, f.address].join(' '), code = null, m = txt.match(/\b([A-Z]{3})\b/g) || [];
+  m.forEach(function (c) { if (!code && rule.airports[c]) code = c; });
+  if (!code) rule.airportNames.forEach(function (p) { if (!code && p[0].test(txt)) code = p[1]; });
+  return code ? { code: code, a: rule.airports[code], item: f } : { code: '', a: null, item: f };
+}
+function tfShopRow(x, dark) {
+  var s = x.s, B = (TF_DATA.JP && TF_DATA.JP.brands[s.b]) || {}, nm = s.n + (s.e && s.e !== s.n ? '（' + s.e + '）' : '');
+  var gm = 'https://www.google.com/maps/search/?api=1&query=' + s.lat + ',' + s.lon;
+  var meta = esc((B.cat || '') + '・' + TPTax.fmtDist(x.d)) + (s.h ? '<br>營業時間（OSM）：' + esc(s.h) : '<br>營業時間：OSM 沒有資料，出發前請用 Google 地圖確認');
+  var note = esc(B.note || '') + (B.ev && !dark ? ' <a href="' + esc(B.ev) + '" target="_blank" rel="noopener noreferrer">官方說明</a>' : '');
+  if (dark) return '<a href="' + esc(gm) + '" target="_blank" rel="noopener noreferrer">' + esc(nm) + '<small>' + meta + '<br>' + note + '</small></a>';
+  return '<div class="tfshop"><a href="' + esc(gm) + '" target="_blank" rel="noopener noreferrer"><b>' + esc(nm) + '</b></a><div class="sub">' + meta + '<br>' + note + '</div></div>';
+}
+function tfNearHtml(lat, lon, dark, maxM) {   // list of shops within 1.5 km, or an honest "none" + the nearest known one(s)
+  var rule = tfRule(), data = TF_DATA[rule && rule.id]; if (!data) return '';
+  var a = TPTax.near(data, lat, lon, maxM || 1500, 5), row = function (x) { return tfShopRow(x, dark); };
+  if (a.length) return a.map(row).join('');
+  var far = TPTax.near(data, lat, lon, 100000, 2);
+  var msg = '1.5 公里內沒有資料裡的免稅店。' + (far.length ? '資料裡最近的是：' : '資料裡 100 公里內也沒有已知的店；請在當地找掛有「' + rule.sign + '」標誌的店。');
+  return '<div class="' + (dark ? 'tfnone' : 'sub') + '">' + esc(msg) + '</div>' + far.map(row).join('');
+}
+function tfSourceLine(dark) {
+  var rule = tfRule(), data = TF_DATA[rule && rule.id]; if (!data) return '';
+  return '<div class="' + (dark ? 'tfnone' : 'sub') + '" style="font-size:calc(var(--u)*12.5px)">店家資料：' + esc(data.source.name) + '，' + esc(data.source.fetched) + ' 取得（' + esc(data.source.via) + '）。' + esc(data.method) + '。實際以店頭「' + esc(rule.sign) + '」標誌與櫃台為準。</div>';
+}
+function tfPlaceSection(it) {   // section for the place popup (dark viewer); '' when this trip has no rules
+  var rule = tfRule(); if (!rule) return '';
+  var h = '<h3>退稅・附近免稅店（' + esc(rule.name) + '）</h3>';
+  if (it.lat == null || it.lon == null) return h + '<div class="tfnone">這個地點沒有座標，無法找附近的店。到「設定」按「補齊座標」後再看。</div><a href="#" data-tfguide>退稅指南：怎麼退、要帶什麼<small>' + esc(rule.min.scope) + '</small></a>';
+  return h + tfNearHtml(it.lat, it.lon, true) + tfSourceLine(true) + '<a href="#" data-tfguide>退稅指南：怎麼退、要帶什麼<small>' + esc(rule.min.scope) + '</small></a><a href="#" data-tfcalc>退稅試算<small>輸入價格，估算這家店能退多少</small></a>';
+}
+function tfCheckGet() { return ((CP.tfChk || {})[S.tripId]) || {}; }
+function openTaxGuide() {
+  var rule = tfRule(); if (!rule) return toast('這個旅程的目的地還沒有退稅規則資料（目前只有日本）');
+  var t = S.d.trip, ap = tfAirport(rule), chk = tfCheckGet();
+  var el = document.createElement('div'); el.className = 'scrim'; el.style.zIndex = 80;
+  var places = [], seen = {}, nocoord = [];
+  S.d.items.forEach(function (i) {
+    if (['spot', 'meal', 'hotel', 'event', 'flight'].indexOf(i.kind) < 0) return;
+    if (i.lat == null || i.lon == null) { if (['spot', 'meal', 'hotel'].indexOf(i.kind) >= 0 && (i.place || i.address)) nocoord.push(i.title); return; }
+    var k = i.lat + ',' + i.lon; if (seen[k]) return; seen[k] = 1; places.push(i);
+  });
+  var apHtml = ap ? (ap.a ? '<b>' + esc(ap.a.n) + '（' + ap.code + '）</b>・出自你的回程航班「' + esc(ap.item.title) + '」' + (ap.item.date ? '（' + md(ap.item.date) + '）' : '') + '。這個機場' + (ap.a.vjw ? '可以用 Visit Japan Web 辦海關確認（出境大廳指定 Wi-Fi 範圍內、安檢前），也可以用海關退稅端口。' : '請用海關退稅端口。') + '一定要在託運行李前辦完。' : '回程航班：' + esc(ap.item.title) + '。無法判斷是哪個機場，到了機場請找「Customs Tax Refund Kiosk」／海關退稅端口，託運行李前辦完。') : '還沒有航班資料。到「訂位」新增回程航班後，這裡會標出出境機場。';
+  el.innerHTML = '<div class="sheet glass glass2 tfg" role="dialog" aria-label="退稅指南"><div class="hd"><span>退稅指南・' + esc(rule.name) + '</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="tfgb">' +
+    '<div class="card tfwarn"><b>預估值，以現場為準</b><div class="sub">' + esc(TAXRULES.disclaimer) + '</div><div class="links">' + rule.links.map(function (l) { return '<a class="lk" href="' + esc(l.u) + '" target="_blank" rel="noopener noreferrer">' + esc(l.t) + '</a>'; }).join('') + '</div></div>' +
+    '<div class="card"><b>現行制度（規則更新日 ' + esc(rule.asof) + '）</b><div class="sub">' + esc(rule.system) + '</div><ul class="tfl">' + rule.facts.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul></div>' +
+    '<div class="card"><b>怎麼領退稅</b><ol class="tfl">' + rule.steps.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ol></div>' +
+    '<div class="card"><b>你的出境機場</b><div class="sub">' + apHtml + '</div></div>' +
+    '<div class="card"><b>出發前檢查清單</b><div id="tfchk">' + rule.checklist.map(function (c, i) { return '<label class="chk2 tfc"><span>' + esc(c) + '</span><input type="checkbox" data-i="' + i + '"' + (chk[i] ? ' checked' : '') + '></label>'; }).join('') + '</div></div>' +
+    '<div class="card"><b>行程地點附近的免稅店</b><div class="sub">每個有座標的地點列出 1.5 公里內的店；沒有時會明講並列出資料裡最近的一家。</div>' +
+    '<div class="links"><button class="btn" id="tfgeo">' + ic('locate') + '用我現在的位置找（不會儲存）</button></div><div id="tfmy"></div>' +
+    (TF_DATA[rule.id] ? places : []).map(function (p) { var n = TPTax.near(TF_DATA[rule.id], p.lat, p.lon, 1500, 99).length; return '<details class="tfd"><summary><span>' + esc(p.title) + '</span><span class="tag">' + (n ? n + ' 家' : '1.5 公里內無') + '</span></summary>' + tfNearHtml(p.lat, p.lon, false) + '</details>'; }).join('') +
+    (nocoord.length ? '<div class="sub" style="margin-top:8px">沒有座標、無法比對：' + esc(nocoord.join('、')) + '（到「設定」按「補齊座標」）。</div>' : '') + tfSourceLine(false) + '</div>' +
+    '<div class="links" style="padding:0 2px 14px"><button class="btn primary" id="tfcalc2">' + ic('calculator') + '退稅試算</button></div></div></div>';
+  document.body.appendChild(el); document.body.style.overflow = 'hidden';
+  var onKey, close = function () { el.remove(); if (!document.querySelector('.scrim,.viewer')) document.body.style.overflow = ''; document.removeEventListener('keydown', onKey); };
+  onKey = function (e) { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', onKey);
+  el.querySelector('[data-x]').onclick = close; el.addEventListener('mousedown', function (e) { if (e.target === el) close(); });
+  Array.prototype.forEach.call(el.querySelectorAll('#tfchk input'), function (b) { b.onchange = function () { CP.tfChk = CP.tfChk || {}; CP.tfChk[S.tripId] = CP.tfChk[S.tripId] || {}; CP.tfChk[S.tripId][b.getAttribute('data-i')] = b.checked; cpSave(); }; });
+  el.querySelector('#tfcalc2').onclick = function () { close(); openCalc({ view: 'tax' }); topScrim(); };
+  el.querySelector('#tfgeo').onclick = function () {
+    var box = el.querySelector('#tfmy'), b = this;
+    if (!navigator.geolocation) { box.innerHTML = '<div class="err">這個瀏覽器不支援定位</div>'; return; }
+    b.disabled = true; box.innerHTML = '<div class="sub"><span class="spin"></span> 定位中…（瀏覽器會問你是否允許）</div>';
+    navigator.geolocation.getCurrentPosition(function (pos) { b.disabled = false; box.innerHTML = '<b style="display:block;margin-top:8px">你附近（位置只用來這次計算，沒有存起來）</b>' + tfNearHtml(pos.coords.latitude, pos.coords.longitude, false, 3000); },
+      function (er) { b.disabled = false; box.innerHTML = '<div class="err">' + esc(er && er.code === 1 ? '你沒有允許定位。要用的話請在瀏覽器網站設定裡允許位置。' : '定位失敗，請稍後再試。') + '</div>'; }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+  };
+}
+function topScrim() { var s = document.querySelectorAll('.scrim'); if (s.length) s[s.length - 1].style.zIndex = 80; }
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('[data-tfguide],[data-tfcalc]'); if (!a) return;
+  e.preventDefault(); if (a.hasAttribute('data-tfguide')) openTaxGuide(); else { openCalc({ view: 'tax' }); topScrim(); }
+});
+
 function openCalc(seed) {
   var t = S.d.trip, home = t.currency, fx = tripFx(), curs = tripCurs();
-  var st = { expr: '', label: '', dir: 'f2h', cur: null, bank: CP.bank || '', type: CP.type || 'cash_sell', taxMode: CP.taxMode || 'none', taxPct: CP.taxPct || '', disc: '', split: '', fee: CP.fee || '1.5', feeOn: !!CP.feeOn, justEq: false, auto: !CP.bank };
+  var st = { expr: '', label: '', dir: 'f2h', cur: null, bank: CP.bank || '', type: CP.type || 'cash_sell', taxMode: CP.taxMode || 'none', taxPct: CP.taxPct || '', disc: '', split: '', fee: CP.fee || '1.5', feeOn: !!CP.feeOn, justEq: false, auto: !CP.bank, view: 'calc' };
   st.cur = (CP.cur && CP.cur[S.tripId] && curs.indexOf(CP.cur[S.tripId]) >= 0) ? CP.cur[S.tripId] : (curs[0] || home);
   if (seed) Object.keys(seed).forEach(function (k) { st[k] = seed[k]; });
   var RD = { t: 0, banks: [], selected: [], rates: [], offline: false }, by = {}, saved = {};
   var el = document.createElement('div'); el.className = 'scrim';
   var kp = [['AC', 'ac'], ['⌫', 'bs'], ['( )', 'par'], ['÷', 'op'], ['7'], ['8'], ['9'], ['×', 'op'], ['4'], ['5'], ['6'], ['-', 'op'], ['1'], ['2'], ['3'], ['+', 'op'], ['0'], ['.'], ['%', 'op'], ['=', 'eq']];
   el.innerHTML = '<div class="sheet glass glass2 calc" role="dialog" aria-label="旅遊計算機"><div class="hd"><span>旅遊計算機</span><button class="ib" data-hist title="歷史紀錄" aria-label="歷史紀錄">' + ic('history') + '</button><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div>' +
+    '<div class="cseg" id="cseg" role="tablist"><button type="button" data-v="calc" class="on">' + ic('calculator') + '計算</button><button type="button" data-v="tax">' + ic('taxfree') + '退稅</button></div>' +
     '<div id="cmain"><div class="cdisp"><div class="cexpr" id="cexpr"></div><div class="cres" id="cres">0</div><div class="cdual" id="cdual"></div><div class="ctot" id="ctot"></div></div>' +
     '<div class="crate"><select id="ccur" class="msel" aria-label="外幣"></select><button class="ib" id="cswap" title="反向：輸入台幣算外幣" aria-label="反向">' + ic('swap') + '</button><select id="cbank" class="msel" aria-label="銀行"></select><select id="ctype" class="msel" aria-label="牌價種類（賣出＝你向銀行買外幣；買入＝賣回剩的外幣）" title="賣出＝你向銀行買外幣；買入＝賣回剩的外幣">' + RTYPES.map(function (x) { return '<option value="' + x[0] + '">' + esc(x[1]) + '</option>'; }).join('') + '</select></div><div class="sub cinfo" id="cinfo"></div>' +
     '<div class="kp">' + kp.map(function (k) { return '<button type="button" data-k="' + esc(k[0]) + '" class="' + (k[1] || '') + '"' + (k[0] === '⌫' ? ' aria-label="倒退"' : '') + '>' + (k[0] === '⌫' ? ic('delete') : esc(k[0])) + '</button>'; }).join('') + '</div>' +
@@ -991,7 +1183,7 @@ function openCalc(seed) {
     '<label class="f">幾個人分<input id="csplit" type="number" min="1" step="1" inputmode="numeric" placeholder="1"></label>' +
     '<label class="f">刷卡海外手續費 %<input id="cfee" type="number" step="any" inputmode="decimal"></label>' +
     '<label class="f chk2"><span>刷卡付款（加手續費）</span><input id="cfeeon" type="checkbox"></label></div></details></div>' +
-    '<div id="chist" hidden></div></div>';
+    '<div id="ctaxv" hidden></div><div id="chist" hidden></div></div>';
   document.body.appendChild(el); document.body.style.overflow = 'hidden';
   var q = function (s) { return el.querySelector(s); };
   var onKey, close = function () { el.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', onKey); };
@@ -1068,7 +1260,7 @@ function openCalc(seed) {
   }
   Array.prototype.forEach.call(el.querySelectorAll('.kp button'), function (b) { b.onclick = function () { press(b.getAttribute('data-k')); }; });
   onKey = function (ev) {
-    if (!document.body.contains(el) || /^(INPUT|SELECT|TEXTAREA)$/.test((ev.target || {}).tagName || '')) { if (ev.key === 'Escape') close(); return; }
+    if (!document.body.contains(el) || view !== 'calc' || /^(INPUT|SELECT|TEXTAREA)$/.test((ev.target || {}).tagName || '')) { if (ev.key === 'Escape') close(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     var k = ev.key;
     if (k === 'Escape') return close();
@@ -1107,8 +1299,105 @@ function openCalc(seed) {
     recordExpense(sn).then(function () { toast('已記為費用：' + TPCalc.money(sn.amount, sn.currency)); return reload(); }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
   };
   /* history */
-  var hv = q('#chist'), mv = q('#cmain'), showingHist = false;
-  function showHist(on) { showingHist = on; hv.hidden = !on; mv.hidden = on; q('.hd span').textContent = on ? '計算歷史' : '旅遊計算機'; q('[data-hist]').innerHTML = on ? ic('calculator') : ic('history'); q('[data-hist]').title = on ? '回計算機' : '歷史紀錄'; if (on) loadHist(); }
+  var hv = q('#chist'), mv = q('#cmain');
+  /* v0.20 退稅預估 panel: reuses the calculator's price / currency / tax settings / rate; per-person + per-store + per-day running total comes from the saved history */
+  var tv = q('#ctaxv'), view = 'calc', prevView = 'calc', rule = tfRule(), TFP = 'tp_tf_pending';
+  var tf = { amt: '', basis: 'incl', rate: 10, store: '', fee: String(CP.tfFee != null ? CP.tfFee : (rule ? rule.fee.pct : 0)), rows: null, last: null, built: false };
+  function tfPending() { try { return (JSON.parse(localStorage.getItem(TFP) || '[]') || []).filter(function (x) { return x.trip === S.tripId; }); } catch (e) { return []; } }
+  function tfPendingSet(all) { try { localStorage.setItem(TFP, JSON.stringify(all)); } catch (e) {} }
+  function tfAllRows() {      // saved history rows + lines that could not be sent yet (offline), same shape
+    var rows = (tf.rows || []).slice(); tfPending().forEach(function (p) { rows.push({ tf_country: p.body.tf.country, created_by: S.me, tf_store: String(p.body.tf.store || '').trim().toLowerCase(), tf_day: p.body.tf.day, tf_pretax: p.body.tf.pretax, tf_tax: p.body.tf.tax }); });
+    return rows;
+  }
+  function tfLoadRows() {
+    return api('GET', '/api/trips/' + S.tripId + '/calc').then(function (j) { tf.rows = j.rows; }).catch(function () { tf.rows = tf.rows || []; });
+  }
+  function tfFlush() {        // send lines saved while offline
+    var all = tfPending(); if (!all.length || !navigator.onLine) return Promise.resolve();
+    var rest = [], chain = Promise.resolve();
+    all.forEach(function (p) { chain = chain.then(function () { return api('POST', '/api/trips/' + S.tripId + '/calc', p.body).catch(function () { rest.push(p); }); }); });
+    return chain.then(function () { var keep = []; try { keep = (JSON.parse(localStorage.getItem(TFP) || '[]') || []).filter(function (x) { return x.trip !== S.tripId; }); } catch (e) {} tfPendingSet(keep.concat(rest)); });
+  }
+  function yen(v) { return (rule ? rule.sym : '') + Number(v).toLocaleString('en-US'); }
+  function homeOf(v) { var ri = rateInfo(); return ri.rate ? ' ≈ ' + TPCalc.moneyHome(TPCalc.roundHome(TPCalc.fix(v * ri.rate), home), home) : ''; }
+  function taxBuild() {
+    if (tf.built) return; tf.built = true;
+    if (!rule) { tv.innerHTML = '<div class="empty">這個旅程的目的地還沒有退稅規則資料（目前只有日本）。</div>'; return; }
+    tv.innerHTML = '<div class="tfp"><div class="sub" id="tfnote"></div><div class="cgrid">' +
+      '<label class="f w">金額（' + esc(rule.cur) + '）<input id="tfamt" type="number" step="any" inputmode="decimal" placeholder="標價，或從計算機帶入"></label>' +
+      '<label class="f">這個金額是<select id="tfbasis"><option value="incl">含稅價（店內標價）</option><option value="excl">未稅價</option></select></label>' +
+      '<label class="f">稅率<select id="tfrate">' + rule.rates.map(function (r) { return '<option value="' + r.pct + '">' + esc(r.label) + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="card" id="tfres"></div><div class="cgrid">' +
+      '<label class="f w">店名（同一家店、同一天會自動累計）<input id="tfstore" list="tfstores" maxlength="60" placeholder="例如 ドン・キホーテ 名駅店" autocomplete="off"><datalist id="tfstores"></datalist></label>' +
+      '<label class="f">退稅手續費 %<input id="tffee" type="number" step="any" min="0" inputmode="decimal"></label>' +
+      '<div class="f" style="justify-content:flex-end"><button class="btn primary" id="tfadd" type="button">' + ic('plus') + '加入累計</button></div></div>' +
+      '<div id="tftoday"></div>' +
+      '<div class="sub tfdisc">預估值，以現場為準。規則更新日 ' + esc(rule.asof) + '。<a href="#" data-tfguide>退稅指南</a>' + rule.links.slice(0, 2).map(function (l) { return '・<a href="' + esc(l.u) + '" target="_blank" rel="noopener noreferrer">' + esc(l.t) + '</a>'; }).join('') + '</div></div>';
+    var qq = function (s) { return tv.querySelector(s); };
+    qq('#tfamt').oninput = function () { tf.amt = this.value; taxRender(); };
+    qq('#tfbasis').onchange = function () { tf.basis = this.value; taxRender(); };
+    qq('#tfrate').onchange = function () { tf.rate = Number(this.value); CP.tfRate = tf.rate; cpSave(); taxRender(); };
+    qq('#tfstore').oninput = function () { tf.store = this.value; taxRender(); };
+    qq('#tffee').oninput = function () { tf.fee = this.value; CP.tfFee = tf.fee; cpSave(); taxRender(); };
+    qq('#tfadd').onclick = taxAdd;
+  }
+  function taxSync() {        // take the calculator's price and tax settings as the starting point each time the tab opens
+    if (!rule) return; var ev = evalNow(), o = opts(), r = ev.v != null ? TPCalc.compute(ev.v, o) : null;
+    if (r && st.dir === 'f2h' && st.cur === rule.cur && r.afterDisc != null) tf.amt = String(r.afterDisc);
+    var m = st.taxMode;
+    if (m === 'add10' || m === 'add8' || m === 'addc') tf.basis = 'excl'; else if (m === 'rem10' || m === 'rem8') tf.basis = 'incl';
+    var pct = m === 'add10' || m === 'rem10' ? 10 : m === 'add8' || m === 'rem8' ? 8 : m === 'addc' && Number(st.taxPct) > 0 ? Number(st.taxPct) : (CP.tfRate || tf.rate);
+    if (rule.rates.some(function (x) { return x.pct === pct; })) tf.rate = pct;
+    var qq = function (s) { return tv.querySelector(s); };
+    qq('#tfamt').value = tf.amt; qq('#tfbasis').value = tf.basis; qq('#tfrate').value = String(tf.rate); qq('#tfstore').value = tf.store; qq('#tffee').value = tf.fee;
+    var follow = m !== 'none'; qq('#tfbasis').disabled = follow && m !== 'addc'; qq('#tfrate').disabled = follow && m !== 'addc' && rule.rates.some(function (x) { return x.pct === pct; });
+  }
+  function taxRender() {
+    if (!rule || !tf.built) return;
+    var qq = function (s) { return tv.querySelector(s); }, box = qq('#tfres'), note = qq('#tfnote'), day = TPTax.dayIn(rule.tz);
+    var amt = Number(tf.amt), has = tf.amt !== '' && isFinite(amt) && amt > 0, rate = tf.rate / 100;
+    note.innerHTML = (st.cur !== rule.cur ? '<span class="warnline">計算機目前的幣別是 ' + esc(st.cur) + '，退稅規則以 ' + esc(rule.cur) + ' 計算；金額請輸入 ' + esc(rule.cur) + '。</span> ' : '') + esc('未稅 ' + rule.sym + rule.min.amount.toLocaleString('en-US') + ' 以上（同店、同日、同護照）才能退。');
+    var dl = qq('#tfstores'), names = {}; tfAllRows().forEach(function (r) { if (r.tf_country === rule.id && r.created_by === S.me && r.tf_store) names[r.tf_store] = 1; });
+    dl.innerHTML = Object.keys(names).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
+    var prev = TPTax.prevOf(tfAllRows(), S.me, rule.id, tf.store, day);
+    // today's totals for this person
+    var today = {}; tfAllRows().forEach(function (r) { if (r.tf_country === rule.id && r.created_by === S.me && r.tf_day === day && r.tf_store) { var o = today[r.tf_store] = today[r.tf_store] || { pre: 0, tax: 0 }; o.pre += Number(r.tf_pretax) || 0; o.tax += Number(r.tf_tax) || 0; } });
+    qq('#tftoday').innerHTML = Object.keys(today).length ? '<div class="card"><b>今天（' + esc(day) + '）我的累計</b>' + Object.keys(today).map(function (k) { var o = today[k], ok = o.pre >= rule.min.amount; return '<div class="tfline"><span>' + esc(k) + '</span><b class="' + (ok ? 'tfok' : 'tfno') + '">' + (ok ? ic('check') : '') + yen(o.pre) + ' 未稅' + (ok ? '・可退 ' + yen(o.tax) : '・差 ' + yen(rule.min.amount - o.pre)) + '</b></div>'; }).join('') + '<div class="sub">只算你自己（同護照）在同一家店、同一天的紀錄。</div></div>' : '';
+    if (!has) { box.innerHTML = '<div class="sub">輸入金額就會算出這筆的稅、累計與預估退稅。門檻是「未稅」' + yen(rule.min.amount) + '：含稅 10% 的店要標價合計約 ' + yen(TPTax.minIncl(rule, 0.1)) + '、8% 約 ' + yen(TPTax.minIncl(rule, 0.08)) + ' 才夠。</div>'; tf.last = null; qq('#tfadd').disabled = true; return; }
+    var line = TPTax.parts(amt, tf.basis, rate), ev = TPTax.evaluate(rule, line, prev, tf.fee);
+    tf.last = { line: line, ev: ev, day: day }; qq('#tfadd').disabled = false;
+    var h = '<div class="tfstate ' + (ev.ok ? 'tfok' : 'tfno') + '">' + (ev.ok ? ic('check') + '已達門檻：可以退稅' : ic('x') + '尚未達門檻：還差 ' + yen(ev.short) + '（未稅）') + '</div>';
+    h += '<div class="ctot"><div><span>這筆（' + tf.rate + '%）</span><b>未稅 ' + yen(line.pre) + '・稅 ' + yen(line.tax) + '・含稅 ' + yen(line.incl) + '</b></div>';
+    if (tf.store.trim()) h += '<div><span>「' + esc(tf.store.trim()) + '」今天累計（含這筆）</span><b>未稅 ' + yen(ev.sumPre) + ' / ' + yen(ev.min) + '</b></div>'; else h += '<div><span>累計</span><b>輸入店名才會跨筆累計</b></div>';
+    if (ev.ok) {
+      h += '<div><span>可退消費稅（預估）</span><b>' + yen(ev.gross) + homeOf(ev.gross) + '</b></div>';
+      if (ev.fee) h += '<div><span>退稅手續費 ' + esc(tf.fee) + '%</span><b>− ' + yen(ev.fee) + '</b></div>';
+      h += '<div><span>預估實拿</span><b style="font-size:calc(var(--u)*18px);color:var(--accent)">' + yen(ev.net) + homeOf(ev.net) + '</b></div>';
+    } else h += '<div><span>若湊到門檻，今天這家店可退</span><b>' + yen(ev.sumTax) + homeOf(ev.sumTax) + '</b></div>';
+    h += '</div>';
+    if (tf.basis === 'incl') h += '<div class="sub">提醒：標價 ' + yen(rule.min.amount) + ' 是含稅價，未稅只有約 ' + yen(Math.round(rule.min.amount / (1 + rate))) + '，不夠門檻。含稅價要約 ' + yen(TPTax.minIncl(rule, rate)) + '（' + tf.rate + '%）才夠。</div>';
+    h += '<div class="sub">稅額＝含稅價內含的消費稅（小數捨去）；退稅額匯率用上方選的銀行牌價；手續費預設 0%，依店家／退稅業者而異；實際以現場為準。</div>';
+    box.innerHTML = h;
+  }
+  function taxAdd() {
+    if (!tf.last || !rule) return; var b = tv.querySelector('#tfadd'), ri = rateInfo(), L = tf.last.line;
+    var body = { label: tf.store.trim() || '退稅試算', expr: tf.amt, amount: L.incl, currency: rule.cur, twd: ri.rate ? TPCalc.roundHome(TPCalc.fix(L.incl * ri.rate), home) : null, rate: ri.rate, bank: ri.src === 'bank' ? st.bank : '', rate_type: ri.src === 'bank' ? st.type : (ri.src === 'trip' ? 'trip' : ''), extras: { dir: 'f2h' },
+      tf: { country: rule.id, store: tf.store.trim().slice(0, 60), day: tf.last.day, rate: tf.rate / 100, pretax: L.pre, tax: L.tax } };
+    b.disabled = true;
+    api('POST', '/api/trips/' + S.tripId + '/calc', body).then(function () { toast('已加入累計'); return tfLoadRows(); }).catch(function (e) {
+      if (navigator.onLine && e.message && e.message !== 'Failed to fetch') return toast(e.message);
+      var all = []; try { all = JSON.parse(localStorage.getItem(TFP) || '[]') || []; } catch (x) {} all.push({ trip: S.tripId, body: body }); tfPendingSet(all); toast('離線中：已存在這支手機，連線後會自動補送');
+    }).then(function () { tf.amt = ''; tv.querySelector('#tfamt').value = ''; taxRender(); b.disabled = false; });
+  }
+  function taxShow() { taxBuild(); if (!rule) return; taxSync(); taxRender(); tfFlush().then(tfLoadRows).then(taxRender); }
+  function setView(v) {
+    view = v; mv.hidden = v !== 'calc'; tv.hidden = v !== 'tax'; hv.hidden = v !== 'hist'; q('#cseg').hidden = v === 'hist';
+    Array.prototype.forEach.call(q('#cseg').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
+    q('.hd span').textContent = v === 'hist' ? '計算歷史' : v === 'tax' ? '退稅預估' : '旅遊計算機';
+    q('[data-hist]').innerHTML = v === 'hist' ? ic('calculator') : ic('history'); q('[data-hist]').title = v === 'hist' ? '回計算機' : '歷史紀錄'; q('[data-hist]').setAttribute('aria-label', q('[data-hist]').title);
+    if (v === 'hist') loadHist(); if (v === 'tax') taxShow();
+  }
+  Array.prototype.forEach.call(q('#cseg').querySelectorAll('button'), function (b) { b.onclick = function () { setView(b.getAttribute('data-v')); }; });
   function loadHist() {
     hv.innerHTML = '<div class="empty">載入中…</div>';
     api('GET', '/api/trips/' + S.tripId + '/calc').then(function (j) {
@@ -1116,7 +1405,7 @@ function openCalc(seed) {
       hv.innerHTML = '<div class="hlist">' + j.rows.map(function (r) {
         var ex = {}; try { ex = JSON.parse(r.extras || '{}'); } catch (e) {}
         var home2 = r.twd != null ? ' → ' + TPCalc.moneyHome(r.twd, ex.dir === 'h2f' ? home : home) : '';
-        return '<div class="card hrow"><div class="b" data-use="' + r.id + '" tabindex="0" role="button"><b>' + esc(r.label || r.expr) + '</b><div class="sub">' + esc(TPCalc.money(r.amount, r.currency) + home2 + (ex.total && ex.fee ? '（含手續費 ' + TPCalc.moneyHome(ex.total, home) + '）' : '')) + '</div><div class="sub">' + esc(String(r.created_by).split('@')[0] + '・' + fmtTime(r.created_at) + (r.label ? '・' + r.expr : '')) + '</div></div>' +
+        return '<div class="card hrow"><div class="b" data-use="' + r.id + '" tabindex="0" role="button"><b>' + esc(r.label || r.expr) + '</b><div class="sub">' + esc(TPCalc.money(r.amount, r.currency) + home2 + (ex.total && ex.fee ? '（含手續費 ' + TPCalc.moneyHome(ex.total, home) + '）' : '')) + '</div><div class="sub">' + esc(String(r.created_by).split('@')[0] + '・' + fmtTime(r.created_at) + (r.label ? '・' + r.expr : '')) + '</div>' + (r.tf_country ? '<div class="sub">' + esc('退稅：' + (r.tf_store || '未填店名') + '・未稅 ' + Number(r.tf_pretax || 0).toLocaleString('en-US') + '・稅 ' + Number(r.tf_tax || 0).toLocaleString('en-US') + '（' + Math.round((r.tf_rate || 0) * 100) + '%）') + '</div>' : '') + '</div>' +
           (canEdit() ? '<button class="ib" data-hrec="' + r.id + '" title="記為費用" aria-label="記為費用">' + ic('wallet') + '</button>' : '') + (r.created_by === j.me || S.d.role === 'owner' ? '<button class="ib" data-hdel="' + r.id + '" title="刪除" aria-label="刪除">' + ic('trash') + '</button>' : '') + '</div>';
       }).join('') + '</div>';
       var byId = {}; j.rows.forEach(function (r) { byId[r.id] = r; });
@@ -1130,11 +1419,11 @@ function openCalc(seed) {
     st.cur = curs.indexOf(r.currency) >= 0 ? r.currency : st.cur; st.expr = r.expr || String(r.amount); st.label = r.label || ''; st.dir = ex.dir === 'h2f' ? 'h2f' : 'f2h';
     st.disc = ex.disc ? String(ex.disc) : ''; st.taxMode = ex.tax || 'none'; st.taxPct = ex.taxPct ? String(ex.taxPct) : ''; st.split = ex.split ? String(ex.split) : ''; if (ex.fee) { st.fee = String(ex.fee); st.feeOn = true; } st.justEq = false;
     if (r.bank) { st.auto = false; st.bank = r.bank; if (r.rate_type && r.rate_type !== 'trip') st.type = r.rate_type; }
-    buildSelects(); q('#cswap').classList.toggle('on', st.dir === 'h2f'); showHist(false); recalc();
+    buildSelects(); q('#cswap').classList.toggle('on', st.dir === 'h2f'); setView('calc'); recalc();
   }
-  q('[data-hist]').onclick = function () { showHist(!showingHist); };
-  buildSelects(); recalc();
-  loadRatesData().then(function (d) { RD = d; if (!document.body.contains(el)) return; buildSelects(); recalc(); });
+  q('[data-hist]').onclick = function () { if (view === 'hist') setView(prevView || 'calc'); else { prevView = view; setView('hist'); } };
+  buildSelects(); recalc(); if (st.view === 'tax') setView('tax');
+  loadRatesData().then(function (d) { RD = d; if (!document.body.contains(el)) return; buildSelects(); recalc(); if (view === 'tax') taxRender(); });
 }
 
 /* ---------- 旅遊發票：拍照／選照片 -> AI 辨識 -> 檢查 -> 存成費用 ---------- */

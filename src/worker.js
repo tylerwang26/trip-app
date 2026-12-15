@@ -6,7 +6,7 @@
 //   Route   GET /api/trips/:id/route-link (editor) -> a tokenised URL;  GET /api/route/:token (public, places + coordinates only) feeds Portal 旅遊迷霧
 //   Files   POST /api/trips/:id/files?name=x.pdf (raw body, 25 MB, R2)  ·  GET/DELETE /api/files/:id
 //   Rows    POST /api/trips/:id/items|expenses, PATCH/DELETE /api/items/:id, /api/expenses/:id
-//   Calc    GET/POST /api/trips/:id/calc (v0.19 calculator history, members), DELETE /api/calc/:id (own row or owner)
+//   Calc    GET/POST /api/trips/:id/calc (v0.19 calculator history, members; v0.20 optional tax-refund line b.tf -> tf_* columns, migration 0012), DELETE /api/calc/:id (own row or owner)
 //   Receipt POST /api/trips/:id/receipt {image: data URL} (editors; per-user limits; returns the structured guess, stores nothing)
 //   People  POST /api/trips/:id/members {email, role}, DELETE /api/trips/:id/members/:email   (owner only)
 // Roles: owner (everything) / editor (rows + trip details) / viewer (read).  Secrets: RESEND_API_KEY.  Vars: MAIL_FROM, ADMIN_EMAILS (may create the first trip).
@@ -430,8 +430,11 @@ async function route(req, env) {
       if (!(await rate(env, 'calc:' + me, new Date().toISOString().slice(0, 10), 300))) return bad('今天儲存太多筆了', 429);
       let ex = '{}'; try { ex = JSON.stringify(b.extras && typeof b.extras === 'object' ? b.extras : {}).slice(0, 600); } catch { /* none */ }
       const id = hex(8);
-      await env.DB.prepare('INSERT INTO calc_history (id, trip_id, created_by, created_at, label, expr, amount, currency, twd, rate, bank, rate_type, extras) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        .bind(id, tid, me, Date.now(), str(b.label, 80).trim(), str(b.expr, 120), amount, cur, num(b.twd), num(b.rate), str(b.bank, 20), str(b.rate_type, 20), ex).run();
+      // v0.20: optional tax-refund line (b.tf = {country, store, day, rate, pretax, tax}); validated, otherwise stored as "not a refund line"
+      const tf = b.tf && typeof b.tf === 'object' ? b.tf : null, tfOk = tf && /^[A-Z]{2}$/.test(String(tf.country || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(tf.day || '')) && num(tf.pretax) != null && num(tf.tax) != null && num(tf.rate) != null && num(tf.pretax) >= 0 && num(tf.tax) >= 0;
+      await env.DB.prepare('INSERT INTO calc_history (id, trip_id, created_by, created_at, label, expr, amount, currency, twd, rate, bank, rate_type, extras, tf_country, tf_store, tf_day, tf_rate, tf_pretax, tf_tax) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, tid, me, Date.now(), str(b.label, 80).trim(), str(b.expr, 120), amount, cur, num(b.twd), num(b.rate), str(b.bank, 20), str(b.rate_type, 20), ex,
+          tfOk ? tf.country : '', tfOk ? str(tf.store, 60).trim().toLowerCase() : '', tfOk ? tf.day : '', tfOk ? num(tf.rate) : null, tfOk ? num(tf.pretax) : null, tfOk ? num(tf.tax) : null).run();
       return json({ ok: true, id });
     }
     if (sub === 'receipt' && m === 'POST') {         // v0.19: photo (data URL, already shrunk by the browser) -> structured guess.  Nothing is stored; the client decides whether to keep the photo.
