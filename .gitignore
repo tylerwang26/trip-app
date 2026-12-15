@@ -10,3 +10,4 @@ scripts/geocode.py
 scripts/make_booklet.py
 scripts/.media*
 scripts/__pycache__/
+scripts/.*

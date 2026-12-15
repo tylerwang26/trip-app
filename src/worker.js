@@ -59,6 +59,12 @@ function cleanLinks(v) {            // [{t, u, k, by}] -> JSON text (max 8, http
   }
   return out.length ? JSON.stringify(out) : null;
 }
+function cleanImages(v) {          // [https url, ...] -> JSON text (max 10) or null
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  if (!Array.isArray(v)) return null;
+  const out = v.map((u) => String(u || '').trim()).filter((u) => /^https:\/\/[^\s"'<>]{4,490}$/i.test(u)).slice(0, 10);
+  return out.length ? JSON.stringify(out) : null;
+}
 function cleanItem(b, partial = false) {
   const o = {};
   const put = (k, v) => { if (!partial || b[k] !== undefined) o[k] = v; };
@@ -73,6 +79,7 @@ function cleanItem(b, partial = false) {
   put('mode', MODES.includes(b.mode) ? b.mode : null);
   put('image_url', typeof b.image_url === 'string' && /^https:\/\/[^\s"'<>]{4,490}$/i.test(b.image_url.trim()) ? b.image_url.trim() : null);
   put('links', cleanLinks(b.links));
+  put('images', cleanImages(b.images));
   put('image_id', typeof b.image_id === 'string' && /^[a-f0-9]{16}$/.test(b.image_id) ? b.image_id : null);
   if (o.url && !/^https?:\/\//i.test(o.url)) o.url = '';          // links only http(s): no javascript: URLs
   return o;
@@ -98,8 +105,8 @@ function cleanTrip(b, partial = false) {
 
 async function insertItem(env, tripId, o, who, now) {
   const id = hex(8);
-  await env.DB.prepare('INSERT INTO items (id, trip_id, kind, date, time, end_date, end_time, title, place, address, phone, url, ref, status, note, cost, currency, lat, lon, image_id, mode, image_url, links, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, tripId, o.kind, o.date, o.time, o.end_date, o.end_time, o.title, o.place, o.address, o.phone, o.url, o.ref, o.status, o.note, o.cost, o.currency, o.lat, o.lon, o.image_id, o.mode, o.image_url, o.links, who, now).run();
+  await env.DB.prepare('INSERT INTO items (id, trip_id, kind, date, time, end_date, end_time, title, place, address, phone, url, ref, status, note, cost, currency, lat, lon, image_id, mode, image_url, links, images, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, tripId, o.kind, o.date, o.time, o.end_date, o.end_time, o.title, o.place, o.address, o.phone, o.url, o.ref, o.status, o.note, o.cost, o.currency, o.lat, o.lon, o.image_id, o.mode, o.image_url, o.links, o.images, who, now).run();
   return id;
 }
 async function insertExpense(env, tripId, o, who, now) {

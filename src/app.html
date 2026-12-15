@@ -40,6 +40,7 @@ a{color:var(--accent);text-decoration:none;font-weight:600}.ebtm{margin-top:8px}
 .lk{display:inline-flex;align-items:center;gap:5px;height:calc(var(--u)*34px);padding:0 13px;border-radius:999px;background:var(--well);font-size:calc(var(--u)*14px);font-weight:700}
 .thumb{width:calc(var(--u)*78px);height:calc(var(--u)*78px);border-radius:14px;object-fit:cover;flex:none;cursor:zoom-in;display:block;box-shadow:0 0 0 1px var(--line);margin-top:8px}
 .row .t.th{width:calc(var(--u)*84px)}.lcol{flex:none;width:calc(var(--u)*78px)}.lcol .thumb{margin-top:2px}
+.vgal{display:flex;gap:8px;overflow-x:auto;padding:10px 16px 0;max-width:900px;margin:0 auto}.vgal img{height:calc(var(--u)*64px);width:auto;border-radius:10px;flex:none;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
 .vlinks{max-width:640px;margin:14px auto 0;padding:0 16px;text-align:left;color:#e8ebf5}.vlinks h3{margin:18px 0 6px;font-size:calc(var(--u)*15px);color:#aab3cc}.vlinks a{display:block;padding:10px 12px;margin:6px 0;border-radius:12px;background:rgba(255,255,255,.09);color:#fff;font-weight:600;font-size:calc(var(--u)*15px);word-break:break-all}.vlinks a small{display:block;color:#aab3cc;font-weight:500;font-size:calc(var(--u)*12.5px);word-break:normal}
 .btn{border:0;border-radius:999px;height:calc(var(--u)*46px);padding:0 20px;cursor:pointer;background:var(--well);font-weight:700;display:inline-flex;align-items:center;gap:8px;font-size:calc(var(--u)*16px)}
 .btn.primary{background:linear-gradient(135deg,var(--primary1),var(--primary2));color:#fff}.btn.danger{color:var(--danger)}.btn:disabled{opacity:.4}
@@ -254,6 +255,7 @@ function mapLinks(it) {
 }
 function imgSrc(it) { return it.image_id ? '/api/files/' + it.image_id : (it.image_url || ''); }
 function thumbOf(it) { var u = imgSrc(it); return u ? '<img class="thumb" loading="lazy" referrerpolicy="no-referrer" alt="' + esc(it.title) + '" src="' + esc(u) + '" data-zit="' + it.id + '" onerror="this.style.display=\'none\'">' : ''; }
+function imagesOf(it) { try { var a = JSON.parse(it.images || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function linksOf(it) { try { var a = JSON.parse(it.links || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function cleanQ(it) { return String(it.place && it.kind !== 'meal' ? it.place : it.title).replace(/[（(].*?[）)]/g, ' ').replace(/^(午餐|晚餐|早餐)[：:]/, '').replace(/[；;].*$/, '').replace(/\s+/g, ' ').trim(); }
 function refBtn(it) { return ['hotel', 'spot', 'meal'].indexOf(it.kind) >= 0 ? '<a class="lk" href="#" data-ref="' + it.id + '">' + ic('zin') + '圖片・推薦連結</a>' : ''; }
@@ -265,7 +267,9 @@ function itemViewer(it) {
   var extra = '<div class="vlinks">' + (web.length || it.url ? '<h3>網路連結</h3>' + (it.url ? a({ t: '行程備註連結', u: it.url }) : '') + web.map(a).join('') : '') +
     (blog.length ? '<h3>旅遊部落客推薦（台灣優先）</h3>' + blog.map(a).join('') : '') +
     '<h3>自己再找</h3>' + g('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q), 'Google 圖片搜尋', q) + g('https://www.google.com/search?q=' + encodeURIComponent(q + ' 遊記 心得 site:pixnet.net'), '痞客邦（台灣部落客）遊記', q) + g('https://www.google.com/search?q=' + encodeURIComponent(q + ' 推薦 部落格 台灣'), '台灣部落格推薦', q) + '</div>';
-  var u = imgSrc(it);
+  var u = imgSrc(it), gal = imagesOf(it).filter(function (x) { return x !== u; });
+  if (gal.length) extra = '<div class="vgal">' + [u].concat(gal).map(function (x) { return '<img loading="lazy" referrerpolicy="no-referrer" alt="" src="' + esc(x) + '" data-big="' + esc(x) + '">'; }).join('') + '</div>' + extra;
+  if (!u && gal.length) u = gal.shift() && imagesOf(it)[0];
   if (u) { imageViewer(u, it.title, extra); return; }
   var o = overlay(it.title); o.body.innerHTML = extra;
 }
@@ -525,6 +529,7 @@ function overlay(title, extra) {
 function imageViewer(idOrSrc, name, extra) {      // v0.5.1: separate zoom-in / zoom-out buttons (Tyler), tap the picture to zoom in, steps of 0.5 between 1x and 4x
   var o = overlay(name || '圖片', '<button class="ib" data-zo title="縮小" aria-label="縮小">' + ic('zout') + '</button><button class="ib" data-zi title="放大" aria-label="放大">' + ic('zin') + '</button>'), z = 1;
   o.body.innerHTML = '<img class="big" referrerpolicy="no-referrer" alt="' + esc(name) + '" src="' + esc(/^(https?:)?\//.test(idOrSrc) ? idOrSrc : '/api/files/' + idOrSrc) + '">' + (extra || '');
+  Array.prototype.forEach.call(o.body.querySelectorAll('.vgal img'), function (g) { g.onclick = function () { var b = o.body.querySelector('img.big'); b.src = g.getAttribute('data-big'); z = 1; b.style.maxWidth = '100%'; b.style.width = ''; b.scrollIntoView({ block: 'nearest' }); }; });
   var im = o.body.querySelector('img.big'), zi = o.el.querySelector('[data-zi]'), zo = o.el.querySelector('[data-zo]');
   var apply = function () { im.style.maxWidth = z === 1 ? '100%' : 'none'; im.style.width = z === 1 ? '' : (z * 100) + '%'; zo.disabled = z <= 1; zi.disabled = z >= 4; zo.style.opacity = z <= 1 ? .35 : 1; zi.style.opacity = z >= 4 ? .35 : 1; };
   zi.onclick = function () { z = Math.min(4, z + 0.5); apply(); }; zo.onclick = function () { z = Math.max(1, z - 0.5); apply(); };
@@ -702,13 +707,13 @@ function itemForm(it) {
   var isNew = !it.id, kinds = 'select:' + Object.keys(KIND).map(function (k) { return k + '=' + KIND[k]; }).join('|');
   var imgs = (S.d.files || []).filter(function (f) { return f.mime.indexOf('image/') === 0 && f.mime !== 'image/heic'; });
   var sel = 'select:=（無）' + imgs.map(function (f) { return '|' + f.id + '=' + f.name.replace(/[|=]/g, ' '); }).join('');
-  var v0 = Object.assign({}, it, { geo: it.lat != null ? it.lat + ', ' + it.lon : '', links_txt: linksOf(it).map(function (x) { return x.t + ' | ' + x.u + ' | ' + (x.k === 'blog' ? 'blog' : 'web'); }).join('\n') });
+  var v0 = Object.assign({}, it, { geo: it.lat != null ? it.lat + ', ' + it.lon : '', images_txt: imagesOf(it).join('\n'), links_txt: linksOf(it).map(function (x) { return x.t + ' | ' + x.u + ' | ' + (x.k === 'blog' ? 'blog' : 'web'); }).join('\n') });
   form(isNew ? '新增項目' : '編輯項目', [['kind', '類別', kinds], ['status', '狀態', 'select:=無|todo=待辦|booked=已訂|done=已完成'], ['title', '標題', 'text', 'w'], ['date', '日期（住宿＝入住）', 'date'], ['time', '時間', 'time'], ['end_date', '結束日（住宿＝退房）', 'date'], ['end_time', '結束時間', 'time'],
     ['place', '地點名稱', 'text', 'w'], ['address', '地址', 'text', 'w'], ['geo', '座標（緯度, 經度；用於立體地圖與迷霧路線）', 'text', 'w'], ['phone', '電話', 'tel'], ['ref', '訂位代號／航班', 'text'], ['url', '連結（https://）', 'url', 'w'], ['cost', '費用', 'number'], ['currency', '幣別', 'text'],
-    ['mode', '交通工具（機票／交通項目用；空白＝依標題判斷，預設 Uber）', 'select:=自動判斷|' + MODEOPT, 'w'], ['image_id', '縮圖（先在「清單」上傳圖片）', sel, 'w'], ['image_url', '或外部圖片網址（https://）', 'url', 'w'], ['links_txt', '推薦連結（每行一個：標題 | https://網址 | blog 或 web）', 'textarea', 'w'], ['note', '備註', 'textarea', 'w']], v0,
+    ['mode', '交通工具（機票／交通項目用；空白＝依標題判斷，預設 Uber）', 'select:=自動判斷|' + MODEOPT, 'w'], ['image_id', '縮圖（先在「清單」上傳圖片）', sel, 'w'], ['image_url', '或外部圖片網址（https://）', 'url', 'w'], ['images_txt', '更多圖片網址（每行一個 https://）', 'textarea', 'w'], ['links_txt', '推薦連結（每行一個：標題 | https://網址 | blog 或 web）', 'textarea', 'w'], ['note', '備註', 'textarea', 'w']], v0,
     function (v) {
       v.cost = v.cost === '' ? null : v.cost; v.mode = v.mode || null; v.image_url = v.image_url || null;
-      v.links = String(v.links_txt || '').split('\n').map(function (l) { var p = l.split('|').map(function (z) { return z.trim(); }); return p[1] ? { t: p[0], u: p[1], k: /blog/i.test(p[2] || '') ? 'blog' : 'web' } : null; }).filter(Boolean); delete v.links_txt; v.image_id = v.image_id || null;
+      v.links = String(v.links_txt || '').split('\n').map(function (l) { var p = l.split('|').map(function (z) { return z.trim(); }); return p[1] ? { t: p[0], u: p[1], k: /blog/i.test(p[2] || '') ? 'blog' : 'web' } : null; }).filter(Boolean); delete v.links_txt; v.images = String(v.images_txt || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean); delete v.images_txt; v.image_id = v.image_id || null;
       var m = String(v.geo || '').match(/(-?\d+(?:\.\d+)?)\s*[, ，]\s*(-?\d+(?:\.\d+)?)/); v.lat = m ? m[1] : null; v.lon = m ? m[2] : null; delete v.geo;
       return (isNew ? api('POST', '/api/trips/' + S.tripId + '/items', v) : api('PATCH', '/api/items/' + it.id, v)).then(reload);
     }, isNew ? null : function () { return api('DELETE', '/api/items/' + it.id); });
