@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.14 2026-12-15 (v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.15 2026-12-15 (v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -86,7 +86,7 @@ textarea{min-height:90px;resize:vertical}input:focus,select:focus,textarea:focus
 var $ = function (s, r) { return (r || document).querySelector(s); };
 var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 var ICON = { // Lucide, stroke 2
-  back: '<path d="m15 18-6-6 6-6"/>', plus: '<path d="M5 12h14M12 5v14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>', pencil: '<path d="M21.2 5.6 18.4 2.8a1.9 1.9 0 0 0-2.7 0L3 15.5V21h5.5L21.2 8.3a1.9 1.9 0 0 0 0-2.7z"/>',
+  cal: '<path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>', back: '<path d="m15 18-6-6 6-6"/>', plus: '<path d="M5 12h14M12 5v14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>', pencil: '<path d="M21.2 5.6 18.4 2.8a1.9 1.9 0 0 0-2.7 0L3 15.5V21h5.5L21.2 8.3a1.9 1.9 0 0 0 0-2.7z"/>',
   list: '<path d="M3 6h.01M3 12h.01M3 18h.01M8 6h13M8 12h13M8 18h13"/>', plane: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M9 13h6M9 17h6"/>', map: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -302,10 +302,11 @@ function loginView(app) {
 function listView(app) {
   var ts = S.trips;
   app.innerHTML = '<header class="top glass"><h1>我的旅程<small>' + esc(S.me) + '</small></h1>' + fsBtn() + '<button class="ib" id="lo" title="登出" aria-label="登出">' + ic('out') + '</button></header><main>' +
-    (ts === null ? '<div class="empty">載入中…</div>' : ts.length ? ts.map(function (t) { return '<div class="card" data-id="' + t.id + '" style="cursor:pointer"><b style="font-size:calc(var(--u)*20px);font-weight:800">' + esc(t.name) + '</b><div class="sub">' + esc(t.dest) + (t.start_date ? '・' + md(t.start_date) + '–' + md(t.end_date) : '') + '・' + t.travelers + ' 人・' + (t.role === 'owner' ? '擁有者' : t.role === 'editor' ? '可編輯' : '唯讀') + '</div></div>'; }).join('') : '<div class="empty">還沒有旅程。按右下角 ＋ 新增，或貼上行程 JSON 匯入。</div>') +
+    (ts === null ? '<div class="empty">載入中…</div>' : ts.length ? ts.map(function (t) { return '<div class="card" data-id="' + t.id + '" style="cursor:pointer"><b style="font-size:calc(var(--u)*20px);font-weight:800">' + esc(t.name) + '</b><div class="sub">' + esc(t.dest) + (t.start_date ? '・' + md(t.start_date) + '–' + md(t.end_date) : '') + '・' + t.travelers + ' 人・' + (t.role === 'owner' ? '擁有者' : t.role === 'editor' ? '可編輯' : '唯讀') + '</div><div style="margin-top:8px"><button class="btn" data-cal="' + t.id + '">' + ic('cal') + '加入行事曆</button></div></div>'; }).join('') : '<div class="empty">還沒有旅程。按右下角 ＋ 新增，或貼上行程 JSON 匯入。</div>') +
     '</main><button class="fab glass" id="add" title="新增旅程或匯入" aria-label="新增旅程或匯入">' + ic('plus') + '</button>';
   fsWire();
   $('#lo').onclick = function () { api('POST', '/api/auth/logout').then(function () { S.me = null; S.trips = null; render(); }); };
+  Array.prototype.forEach.call(app.querySelectorAll('[data-cal]'), function (b) { b.onclick = function (e) { e.stopPropagation(); calDialog(b.getAttribute('data-cal')); }; });
   Array.prototype.forEach.call(app.querySelectorAll('[data-id]'), function (c) { c.onclick = function () { openTrip(c.getAttribute('data-id')); }; });
   $('#add').onclick = function () {
     form('新增旅程／匯入行程', [['name', '旅程名稱', 'text', 'w'], ['dest', '目的地', 'text', 'w'], ['start_date', '出發日', 'date'], ['end_date', '回程日', 'date'], ['travelers', '人數', 'number'], ['currency', '主要幣別（顯示合計）', 'text'],
@@ -611,6 +612,23 @@ function fillCoords() {
     picks.reduce(function (p, x) { return p.then(function () { return api('PATCH', '/api/items/' + x.id, { lat: x.c.lat, lon: x.c.lon }); }); }, Promise.resolve())
       .then(function () { close(); toast('已補上 ' + picks.length + ' 個座標'); return reload(); }).catch(function (e) { $('.err', el).textContent = e.message; b.disabled = false; });
   };
+}
+
+/* ---------- v0.15: 旅程行事曆訂閱連結（ICS，帶不可猜的 token） ---------- */
+function calDialog(tripId) {
+  api('GET', '/api/trips/' + tripId + '/cal-link').then(function (r) {
+    var https = r.url, webcal = https.replace(/^https?:/, 'webcal:'), gcal = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcal);
+    var o = overlay('加入行事曆');
+    o.body.innerHTML = '<div class="card"><div class="sub">訂閱後，行程會顯示在你的行事曆，之後在 App 改的時間和地點會自動更新（各家日曆約數小時～一天同步一次）。連結不用登入，請只給同行家人。</div>' +
+      '<div class="links" style="margin-top:12px"><a class="btn primary" href="' + esc(webcal) + '">' + ic('cal') + '加入 iPhone／Mac 行事曆</a>' +
+      '<a class="btn" href="' + esc(gcal) + '" target="_blank" rel="noopener">加入 Google 日曆</a>' +
+      '<button class="btn" id="calcopy">' + ic('copy') + '複製訂閱連結</button></div></div>';
+    o.body.querySelector('#calcopy').onclick = function () {
+      var done = function () { toast('已複製訂閱連結'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(https).then(done, function () { prompt('複製這個訂閱連結：', https); });
+      else prompt('複製這個訂閱連結：', https);
+    };
+  }).catch(function (e) { toast(e.message); });
 }
 
 /* ---------- v0.13: 待審核的登入申請（只有管理者／旅程擁有者看得到） ---------- */

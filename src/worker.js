@@ -38,6 +38,43 @@ async function sessionUser(req, env) {
 const admins = (env) => String(env.ADMIN_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
 // v0.13: somebody who is not a member asks for a code -> remembered as a pending request and the admins get one e-mail (at most once a day per person, 10 a day overall);
 // the admin approves / denies it in 設定.  The login form still answers the same either way.
+// v0.15: calendar feed (ICS) of one trip, fetched with an unguessable token (no login: calendar apps cannot log in).  Only title / time / place / address / link / note -
+//   never phone numbers, booking numbers or costs.
+const icsEsc = (t) => String(t == null ? '' : t).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
+function icsFold(line) {
+  const enc = new TextEncoder(), dec = new TextDecoder(); let out = [], cur = '', bytes = 0;
+  for (const ch of line) { const n = enc.encode(ch).length; if (bytes + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; } cur += ch; bytes += n; }
+  out.push(cur); void dec; return out.join('\r\n ');
+}
+async function tripIcs(env, t) {
+  const rows = (await env.DB.prepare("SELECT id, kind, date, time, end_date, end_time, title, place, address, url, note, status FROM items WHERE trip_id = ? AND date IS NOT NULL AND date != '' AND kind != 'todo' AND kind != 'doc' ORDER BY date, time").bind(t.id).all()).results;
+  let fx = {}; try { fx = JSON.parse(t.fx || '{}'); } catch { /* none */ }
+  const tz = fx.JPY ? 'Asia/Tokyo' : fx.KRW ? 'Asia/Seoul' : 'Asia/Taipei';
+  const d8 = (d) => String(d).replace(/-/g, ''), t6 = (x) => String(x).replace(':', '').padEnd(4, '0').slice(0, 4) + '00';
+  const addDay = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//trip-app//旅遊管理//ZH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + icsEsc(t.name), 'X-WR-TIMEZONE:' + tz, 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
+  for (const r of rows) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) continue;
+    L.push('BEGIN:VEVENT', 'UID:' + r.id + '@trip-app', 'DTSTAMP:' + stamp);
+    const isHotel = r.kind === 'hotel';
+    if (isHotel || !r.time) {
+      const end = r.end_date && /^\d{4}-\d{2}-\d{2}$/.test(r.end_date) && r.end_date > r.date ? r.end_date : addDay(r.date, 1);
+      L.push('DTSTART;VALUE=DATE:' + d8(r.date), 'DTEND;VALUE=DATE:' + d8(end));
+    } else {
+      const ed = r.end_date && /^\d{4}-\d{2}-\d{2}$/.test(r.end_date) ? r.end_date : r.date;
+      let st = t6(r.time), en = r.end_time && /^\d{1,2}:\d{2}/.test(r.end_time) ? t6(r.end_time) : '';
+      if (!en || (ed === r.date && en <= st)) { const h = Math.min(23, parseInt(st.slice(0, 2), 10) + 1); en = String(h).padStart(2, '0') + st.slice(2); }
+      L.push('DTSTART;TZID=' + tz + ':' + d8(r.date) + 'T' + st, 'DTEND;TZID=' + tz + ':' + d8(ed) + 'T' + en);
+    }
+    L.push('SUMMARY:' + icsEsc((isHotel ? '住宿：' : '') + r.title));
+    const loc = [r.place, r.address].filter(Boolean).join('，'); if (loc) L.push('LOCATION:' + icsEsc(loc));
+    const desc = [r.note ? String(r.note).slice(0, 600) : '', r.url || ''].filter(Boolean).join('\n'); if (desc) L.push('DESCRIPTION:' + icsEsc(desc));
+    L.push('END:VEVENT');
+  }
+  L.push('END:VCALENDAR');
+  return L.map(icsFold).join('\r\n') + '\r\n';
+}
 async function noteRequest(env, email, origin) {
   const now = Date.now(), r = await env.DB.prepare('SELECT status, notified_at FROM access_requests WHERE email = ?').bind(email).first();
   if (!r) await env.DB.prepare('INSERT INTO access_requests (email, status, first_at, last_at, count, notified_at) VALUES (?,?,?,?,1,0)').bind(email, 'pending', now, now).run();
@@ -196,6 +233,12 @@ async function route(req, env) {
     return json({ ok: true }, 200, { 'set-cookie': setCookie('', 0) });
   }
 
+  let cm;
+  if (m === 'GET' && (cm = p.match(/^\/api\/cal\/([a-f0-9]{32})\.ics$/))) {          // v0.15: calendar feed
+    const t = await env.DB.prepare('SELECT id, name, fx FROM trips WHERE cal_token = ?').bind(cm[1]).first();
+    if (!t) return new Response('not found', { status: 404 });
+    return new Response(await tripIcs(env, t), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=300', 'content-disposition': 'inline; filename="trip.ics"' } });
+  }
   // Read-only route for Portal 旅遊迷霧: places + coordinates only (no notes, phones or bookings), fetched with an unguessable token
   let rm;
   if (m === 'GET' && (rm = p.match(/^\/api\/route\/([a-f0-9]{32})$/))) {
@@ -283,7 +326,7 @@ async function route(req, env) {
         env.DB.prepare('SELECT email, role FROM trip_members WHERE trip_id = ? ORDER BY added_at').bind(tid).all(),
         env.DB.prepare('SELECT id, name, mime, size, note, created_by, created_at FROM files WHERE trip_id = ? ORDER BY created_at, name').bind(tid).all(),
         env.DB.prepare('SELECT leg_key, mode FROM leg_modes WHERE trip_id = ?').bind(tid).all()]);
-      if (t) delete t.route_token;
+      if (t) { delete t.route_token; delete t.cal_token; }
       return json({ ok: true, role, me, trip: t, items: items.results, expenses: exps.results, members: mem.results, files: files.results, legmodes: Object.fromEntries(lm.results.map((x) => [x.leg_key, x.mode])) });
     }
     if (sub === '' && m === 'PATCH') {
@@ -323,6 +366,11 @@ async function route(req, env) {
       else if (MODES.includes(b.mode)) await env.DB.prepare('INSERT INTO leg_modes (trip_id, leg_key, mode) VALUES (?,?,?) ON CONFLICT(trip_id, leg_key) DO UPDATE SET mode = excluded.mode').bind(tid, key, b.mode).run();
       else return bad('bad mode');
       return json({ ok: true });
+    }
+    if (sub === 'cal-link' && m === 'GET') {          // v0.15: any member may subscribe (they can already see everything in the trip)
+      let t = (await env.DB.prepare('SELECT cal_token FROM trips WHERE id = ?').bind(tid).first())?.cal_token;
+      if (!t) { t = hex(16); await env.DB.prepare('UPDATE trips SET cal_token = ? WHERE id = ?').bind(t, tid).run(); }
+      return json({ ok: true, url: url.origin + '/api/cal/' + t + '.ics' });
     }
     if (sub === 'route-link' && m === 'GET') {
       if (!canEdit(role)) return bad('forbidden', 403);
