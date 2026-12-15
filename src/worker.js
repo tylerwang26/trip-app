@@ -249,6 +249,31 @@ async function route(req, env) {
   }
   const me = await sessionUser(req, env);
   if (p === '/api/me') return me ? json({ ok: true, email: me, admin: admins(env).includes(me) }) : bad('login', 401);
+  if (p === '/api/admin/matrix' && m === 'GET') {          // v0.16 admins only: every trip, every member
+    if (!me) return bad('login', 401); if (!admins(env).includes(me)) return bad('forbidden', 403);
+    const [tr, mem] = await Promise.all([
+      env.DB.prepare('SELECT id, name, start_date FROM trips ORDER BY start_date DESC').all(),
+      env.DB.prepare('SELECT trip_id, email, role FROM trip_members').all()]);
+    return json({ ok: true, trips: tr.results, members: mem.results });
+  }
+  if (p === '/api/admin/access' && m === 'POST') {          // v0.16 admins only: {email, trip_id, role: owner|editor|viewer|none}
+    if (!me) return bad('login', 401); if (!admins(env).includes(me)) return bad('forbidden', 403);
+    const b = await req.json().catch(() => ({})), email = String(b.email || '').trim().toLowerCase(), tid = String(b.trip_id || '');
+    if (!okEmail(email)) return bad('請輸入正確的 email');
+    const tr = await env.DB.prepare('SELECT id FROM trips WHERE id = ?').bind(tid).first(); if (!tr) return bad('找不到旅程', 404);
+    const cur = await env.DB.prepare('SELECT role FROM trip_members WHERE trip_id = ? AND email = ?').bind(tid, email).first();
+    if (cur && cur.role === 'owner' && b.role !== 'owner') {            // a trip must keep at least one owner
+      const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM trip_members WHERE trip_id = ? AND role = 'owner'").bind(tid).first();
+      if (n.n <= 1) return bad('這個旅程只剩一位擁有者，不能降級或移除');
+    }
+    if (b.role === 'none') await env.DB.prepare('DELETE FROM trip_members WHERE trip_id = ? AND email = ?').bind(tid, email).run();
+    else {
+      const role = ['owner', 'editor', 'viewer'].includes(b.role) ? b.role : 'viewer';
+      await env.DB.prepare('INSERT INTO trip_members (trip_id, email, role, added_at) VALUES (?,?,?,?) ON CONFLICT(trip_id, email) DO UPDATE SET role = excluded.role').bind(tid, email, role, Date.now()).run();
+      await env.DB.prepare("UPDATE access_requests SET status = 'approved' WHERE email = ?").bind(email).run();
+    }
+    return json({ ok: true });
+  }
   if (p === '/api/access-requests' && m === 'GET') {          // admins only: pending requests
     if (!me) return bad('login', 401); if (!admins(env).includes(me)) return bad('forbidden', 403);
     const r = await env.DB.prepare("SELECT email, first_at, last_at, count FROM access_requests WHERE status = 'pending' ORDER BY last_at DESC LIMIT 50").all();
