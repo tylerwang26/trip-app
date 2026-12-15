@@ -1,6 +1,6 @@
 // Unit tests for src/ask.js (node scripts/test.mjs).  No network: the model and Overpass are injected.
 import assert from 'node:assert/strict';
-import { nominatimUrl, nominatimToElements, buildQuery, parsePlaces, makeProposal, runAsk, distM, MAX_PROPOSALS } from '../src/ask.js';
+import { autoProposals, geocodeProposal, nominatimUrl, nominatimToElements, buildQuery, parsePlaces, makeProposal, runAsk, distM, MAX_PROPOSALS } from '../src/ask.js';
 
 let n = 0; const t = (name, fn) => Promise.resolve().then(fn).then(() => { n++; console.log('ok  ' + name); }, (e) => { console.log('FAIL ' + name); throw e; });
 
@@ -66,7 +66,7 @@ await t('runAsk caps network tool calls and rounds', async () => {
   let calls = 0;
   const r = await runAsk({}, { trip, items, today: '2027-01-03', question: 'q', history: [] }, { noWeb: true, overpass: async () => OP,
     callModel: async (b) => { calls++; return b.tool_choice === 'none' ? { output: [msg('done')] } : { output: [fc('places_near', { lat: 35.17, lon: 136.88, category: 'convenience' }, 'x' + calls)] }; } });
-  assert.ok(calls <= 7); assert.ok(r.used.places <= 6); assert.equal(r.answer, 'done');
+  assert.ok(calls <= 8); assert.ok(r.used.places <= 6); assert.equal(r.answer, 'done');
 });
 await t('runAsk: request_location ends the round with need_location', async () => {
   const r = await runAsk({}, { trip, items, today: '2027-01-03', question: '最近', history: [] }, { callModel: async () => ({ output: [fc('request_location', {}, 'l1')] }) });
@@ -75,7 +75,7 @@ await t('runAsk: request_location ends the round with need_location', async () =
 await t('runAsk: Overpass failure is reported to the model as data, not thrown', async () => {
   let second;
   const r = await runAsk({}, { trip, items, today: '2027-01-03', question: 'q', history: [] }, { overpass: async () => { throw new Error('overpass: down'); },
-    callModel: async (b) => { if (!b.input.some((x) => x.type === 'function_call_output')) return { output: [fc('places_near', { lat: 35, lon: 136, category: 'cafe' }, 'p')] }; second = b.input.at(-1).output; return { output: [msg('暫時查不到')] }; } });
+    callModel: async (b) => { if (b.tools.length === 1) return { output: [] }; if (!b.input.some((x) => x.type === 'function_call_output')) return { output: [fc('places_near', { lat: 35, lon: 136, category: 'cafe' }, 'p')] }; second = b.input.at(-1).output; return { output: [msg('暫時查不到')] }; } });
   assert.match(second, /暫時失敗/); assert.equal(r.answer, '暫時查不到');
 });
 await t('runAsk: out of time -> partial answer with what was found, not an exception', async () => {
@@ -89,5 +89,29 @@ await t('runAsk: status callback and parallel places_near in one round', async (
   const r = await runAsk({}, { trip, items, today: '2027-01-03', question: 'q', history: [] }, { onStatus: (x) => seen.push(x), overpass: async () => OP,
     callModel: async () => (++k === 1 ? { output: [fc('places_near', { lat: 35.17, lon: 136.88, category: 'convenience' }, 'a'), fc('places_near', { lat: 35.17, lon: 136.88, category: 'cafe' }, 'b')] } : { output: [msg('ok')] }) });
   assert.equal(r.used.places, 2); assert.ok(seen.some((x) => /查地圖/.test(x))); assert.equal(r.answer, 'ok');
+});
+await t('autoProposals: names / chain aliases in the answer become proposals (nearest per chain, only real results)', () => {
+  const st = { seen: new Map(), proposals: [], trip, items };
+  for (const p of parsePlaces(OP, 35.17, 136.88)) st.seen.set(p.ref, p);
+  const r = autoProposals('附近有 FamilyMart 和 7-Eleven，也有一間不存在的店 Foo Mart。', st);
+  assert.equal(r.length, 2); assert.deepEqual(st.proposals.map((p) => p.ref).sort(), ['node/1', 'way/2']); assert.ok(st.proposals.every((p) => p.auto));
+  const st2 = { seen: st.seen, proposals: [], trip, items }; assert.equal(autoProposals('完全沒提到任何店', st2).length, 0);
+});
+await t('geocodeProposal: web-only shop is proposed only when the map has it, flagged unconfirmed; nothing invented', async () => {
+  const st = { seen: new Map(), proposals: [], trip, items, loc: null };
+  const none = await geocodeProposal({ place_name: 'Ghost Shop', why: 'w' }, st, { geocode: async () => [] });
+  assert.ok(none.error); assert.equal(st.proposals.length, 0);
+  const ok = await geocodeProposal({ place_name: 'お土産処 ひだ小路', why: 'web says tax free', source_urls: ['https://example.com/x'] }, st, { geocode: async () => [{ osm_type: 'node', osm_id: 9, lat: '35.171', lon: '136.881', display_name: 'a, b, c, d', namedetails: { name: 'ひだ小路' }, extratags: {} }] });
+  assert.ok(ok.ok); assert.equal(st.proposals[0].loc_unconfirmed, true); assert.equal(st.proposals[0].ref, 'node/9'); assert.deepEqual(st.proposals[0].web_sources, ['https://example.com/x']);
+});
+await t('runAsk: answer names an OSM place but the model never proposed -> auto card; no proposals at all -> nudge round', async () => {
+  let k = 0;
+  const r = await runAsk({}, { trip, items, today: '2027-01-03', question: 'q', history: [] }, { overpass: async () => OP,
+    callModel: async () => (++k === 1 ? { output: [fc('places_near', { lat: 35.17, lon: 136.88, category: 'convenience', center_label: 'h' }, 'a')] } : { output: [msg('最近的是 ファミリーマート 名駅店，約 70 m。')] }) });
+  assert.equal(r.proposals.length, 1); assert.equal(r.proposals[0].ref, 'node/1');
+  let n = 0; const seenTools = [];
+  const r2 = await runAsk({}, { trip, items, today: '2027-01-03', question: 'q', history: [] }, { overpass: async () => OP, geocode: async () => [{ osm_type: 'node', osm_id: 5, lat: '35.171', lon: '136.881', display_name: 'x, y, z, w', namedetails: { name: '鰻の店' }, extratags: {} }],
+    callModel: async (b) => { n++; seenTools.push(b.tools.map((x) => x.name).join()); if (n === 1) return { output: [fc('places_near', { lat: 35.17, lon: 136.88, category: 'restaurant' }, 'a')] }; if (n === 2) return { output: [msg('網路上說「鰻の店」很有名。')] }; return { output: [fc('propose_item', { place_name: '鰻の店', why: 'web' }, 'z')] }; } });
+  assert.equal(r2.proposals.length, 1); assert.equal(r2.proposals[0].loc_unconfirmed, true); assert.equal(seenTools[2], 'propose_item');
 });
 console.log(n + ' tests passed');

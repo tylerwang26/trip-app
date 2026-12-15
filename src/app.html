@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.21.1 2026-12-15 (v0.21.1 AI 詢問改串流回傳（狀態＋心跳，連線不再閒置）、45 秒總時限可給部分答案、地圖查詢並行、網路中斷顯示重試鈕; v0.21 AI 詢問框: 浮動 AI 按鈕 → 底部對話框，問行程附近的店／商品是否有賣，AI 只提議地點卡片，按「加入行程」才寫入（可復原）；後端 src/ask.js: places_near=OpenStreetMap Overpass、web_search、get_itinerary、propose_item; v0.20.2 首頁預設行程列表（不再自動進入唯一行程）、App 圖示改藍天白雲＋紅色行李箱; v0.20.1 退稅指南卡片預設收合; v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.21.2 2026-12-15 (v0.21.2 AI 回答點名的地點一律附「加入行程」卡片（伺服器補提案＋網路店名用地圖查位置，標示「地圖位置待確認」）、按鈕移到卡片標題下、唯讀成員顯示停用按鈕; v0.21.1 AI 詢問改串流回傳（狀態＋心跳，連線不再閒置）、45 秒總時限可給部分答案、地圖查詢並行、網路中斷顯示重試鈕; v0.21 AI 詢問框: 浮動 AI 按鈕 → 底部對話框，問行程附近的店／商品是否有賣，AI 只提議地點卡片，按「加入行程」才寫入（可復原）；後端 src/ask.js: places_near=OpenStreetMap Overpass、web_search、get_itinerary、propose_item; v0.20.2 首頁預設行程列表（不再自動進入唯一行程）、App 圖示改藍天白雲＋紅色行李箱; v0.20.1 退稅指南卡片預設收合; v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -83,7 +83,7 @@ textarea{min-height:90px;resize:vertical}input:focus,select:focus,textarea:focus
 .askbody .empty{padding:24px 6px}.askbody .empty svg.i{width:32px;height:32px;color:var(--accent);margin-bottom:8px}
 .amsg{max-width:92%;padding:10px 14px;border-radius:18px;font-size:calc(var(--u)*15px);white-space:pre-wrap;word-break:break-word;line-height:1.55}
 .amsg.me{align-self:flex-end;background:var(--well);box-shadow:inset 0 1px 4px var(--lo)}.amsg.ai{align-self:flex-start;background:var(--paper);box-shadow:0 0 0 1px var(--line)}.amsg.err{color:var(--danger)}
-.pcard{margin:0;padding:12px 14px}.pcard .row{align-items:flex-start}.pcard .mico{flex:none;margin-right:0}.askver{font-size:calc(var(--u)*13px);margin-top:4px}
+.pcard{margin:0;padding:12px 14px}.pcard>.sub{margin-top:4px}.pcard .row{align-items:flex-start}.pcard .mico{flex:none;margin-right:0}.askver{font-size:calc(var(--u)*13px);margin-top:4px}
 .askact{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.askact .btn{height:calc(var(--u)*42px);padding:0 16px}.askpick{display:flex;gap:8px;margin-top:10px}.askpick select{flex:1;min-width:0}.askpick input{flex:1;min-width:0}
 .askft{padding:6px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--glass-strong)}
 .chips[hidden]{display:none}.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 6px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
@@ -1544,11 +1544,13 @@ function askProposalHtml(p, mi, pi) {
   else if (p.skipped) act = '<div class="sub">已略過</div>';
   else if (canEdit()) act = '<div class="askpick"><select data-ask-day aria-label="加入哪一天">' + days.map(function (d) { return '<option value="' + d + '"' + (d === def ? ' selected' : '') + '>' + md(d) + '（' + wd(d) + '）</option>'; }).join('') + '</select><input type="time" data-ask-time aria-label="時間（選填）" value="' + esc(p.time || '') + '"></div>' +
     '<div class="askact"><button class="btn primary" data-ask-add="' + mi + ',' + pi + '">' + ic('plus') + '加入行程</button><button class="btn" data-ask-skip="' + mi + ',' + pi + '">略過</button></div>';
-  else act = '<div class="sub">你是唯讀成員，不能加入行程。</div>';
+  else act = '<div class="askact"><button class="btn" disabled>' + ic('plus') + '加入行程</button></div><div class="sub">只有編輯者可以加入。</div>';
+  var unc = p.loc_unconfirmed ? '<div class="sub warnline">地圖位置待確認：只是用店名在地圖上搜尋到的，加入前請先開地圖確認是不是你要的那間。</div>' : '';
   return '<div class="card pcard"><div class="row"><span class="mico" aria-hidden="true">' + ic('pin') + '</span><div class="b"><b>' + esc(p.title) + '</b>' +
-    '<div class="sub">' + from + anc + '</div>' + (p.why ? '<div class="sub">' + esc(p.why) + '</div>' : '') + (p.opening_hours ? '<div class="sub">營業時間（OSM 標示）：' + esc(p.opening_hours) + '</div>' : '') +
+    '<div class="sub">' + from + anc + '</div></div></div><div data-pcard="' + mi + ',' + pi + '">' + act + '</div>' + unc +
+    (p.why ? '<div class="sub">' + esc(p.why) + '</div>' : '') + (p.opening_hours ? '<div class="sub">營業時間（OSM 標示）：' + esc(p.opening_hours) + '</div>' : '') +
     '<div class="sub askver">已確認：這間店在地圖資料裡存在。未確認：店內有沒有你要的商品，請到店確認。</div>' +
-    '<div class="links"><a class="lk" href="' + esc(g) + '" target="_blank" rel="noopener">' + ic('map') + '地圖</a><a class="lk" href="' + esc(p.osm_url) + '" target="_blank" rel="noopener">OpenStreetMap</a>' + web + '</div></div></div><div data-pcard="' + mi + ',' + pi + '">' + act + '</div></div>';
+    '<div class="links"><a class="lk" href="' + esc(g) + '" target="_blank" rel="noopener">' + ic('map') + '地圖</a><a class="lk" href="' + esc(p.osm_url) + '" target="_blank" rel="noopener">OpenStreetMap</a>' + web + '</div></div>';
 }
 function askMsgHtml(m, mi) {
   if (m.role === 'user') return '<div class="amsg me">' + esc(m.text) + '</div>';
@@ -1610,7 +1612,7 @@ function openAsk() {
   var draw = function () {
     var h = ASK.msgs.length ? ASK.msgs.map(askMsgHtml).join('') : '<div class="empty">' + ic('sparkles') + '<div>問我行程相關的問題，例如附近有什麼店。<br>找到的地點會變成卡片，按「加入行程」才會寫進去。</div></div>';
     if (ASK.busy) h += '<div class="amsg ai"><span class="spin"></span> ' + esc(ASK.status || '查詢中…') + '（約 10–40 秒）</div>';
-    $('#askchips', el).hidden = ASK.msgs.length > 0; body.innerHTML = h; body.scrollTop = body.scrollHeight; $('#asksend', el).disabled = ASK.busy;
+    $('#askchips', el).hidden = ASK.msgs.length > 0; body.innerHTML = h; var pc = body.querySelectorAll('.pcard'), first = null; if (!ASK.busy) for (var i = pc.length - 1; i >= 0; i--) { if (pc[i].querySelector('[data-ask-add]')) first = pc[i]; else if (first) break; } if (first && !ASK.noScroll) { var top = first.offsetTop - body.offsetTop - 8; var ab = first.previousElementSibling; if (ab && ab.classList.contains('amsg') && ab.offsetHeight < 160) top = ab.offsetTop - body.offsetTop - 8; body.scrollTop = Math.max(0, top); } else body.scrollTop = body.scrollHeight; $('#asksend', el).disabled = ASK.busy;
   };
   var send = function (text, opts) {
     opts = opts || {}; text = (text || '').trim(); if (!text || ASK.busy) return;
