@@ -1,5 +1,6 @@
 // Unit tests for src/ask.js (node scripts/test.mjs).  No network: the model and Overpass are injected.
 import assert from 'node:assert/strict';
+import { parseDateRaw, normalizeRow, normalizeRows, geocodeRows, runExtract } from '../src/extract.js';
 import { autoProposals, geocodeProposal, nominatimUrl, nominatimToElements, buildQuery, parsePlaces, makeProposal, runAsk, distM, MAX_PROPOSALS } from '../src/ask.js';
 
 let n = 0; const t = (name, fn) => Promise.resolve().then(fn).then(() => { n++; console.log('ok  ' + name); }, (e) => { console.log('FAIL ' + name); throw e; });
@@ -113,5 +114,51 @@ await t('runAsk: answer names an OSM place but the model never proposed -> auto 
   const r2 = await runAsk({}, { trip, items, today: '2027-01-03', question: 'q', history: [] }, { overpass: async () => OP, geocode: async () => [{ osm_type: 'node', osm_id: 5, lat: '35.171', lon: '136.881', display_name: 'x, y, z, w', namedetails: { name: '鰻の店' }, extratags: {} }],
     callModel: async (b) => { n++; seenTools.push(b.tools.map((x) => x.name).join()); if (n === 1) return { output: [fc('places_near', { lat: 35.17, lon: 136.88, category: 'restaurant' }, 'a')] }; if (n === 2) return { output: [msg('網路上說「鰻の店」很有名。')] }; return { output: [fc('propose_item', { place_name: '鰻の店', why: 'web' }, 'z')] }; } });
   assert.equal(r2.proposals.length, 1); assert.equal(r2.proposals[0].loc_unconfirmed, true); assert.equal(seenTools[2], 'propose_item');
+});
+
+// ---- v0.22 import ----
+const trip2 = { name: 'Nagoya', dest: '名古屋', start_date: '2027-01-14', end_date: '2027-01-19' };
+await t('parseDateRaw: 令和 / 平成 / 民國 / western / full-width digits', () => {
+  assert.deepEqual(parseDateRaw('令和9年1月14日(木)', trip2), { date: '2027-01-14', flag: null, era: true });
+  assert.equal(parseDateRaw('令和元年5月1日', trip2).date, '2019-05-01'); assert.equal(parseDateRaw('平成30年12月3日', trip2).date, '2018-12-03');
+  assert.equal(parseDateRaw('民國116年1月14日', trip2).date, '2027-01-14'); assert.equal(parseDateRaw('2027/01/15', trip2).date, '2027-01-15');
+  assert.equal(parseDateRaw('２０２７年１月１６日', trip2).date, '2027-01-16'); assert.equal(parseDateRaw('2027-02-30', trip2).date, null);
+});
+await t('parseDateRaw: year-less date is inferred only when exactly one year fits the trip; otherwise empty + flag', () => {
+  assert.deepEqual(parseDateRaw('1月15日(金)', trip2), { date: '2027-01-15', flag: 'year_inferred' });
+  assert.deepEqual(parseDateRaw('1/16', trip2), { date: '2027-01-16', flag: 'year_inferred' });
+  assert.equal(parseDateRaw('3月5日', trip2).date, null); assert.equal(parseDateRaw('3月5日', trip2).flag, 'year_missing');
+  assert.equal(parseDateRaw('27/1/14', trip2).flag, 'year_unclear'); assert.equal(parseDateRaw('', trip2).date, null);
+  const wrap = { start_date: '2026-12-30', end_date: '2027-01-03' }; assert.equal(parseDateRaw('1月2日', wrap).date, '2027-01-02'); assert.equal(parseDateRaw('12月31日', wrap).date, '2026-12-31');
+});
+await t('parseDateRaw: English month names (year-less ones follow the trip rule)', () => {
+  assert.equal(parseDateRaw('Date/time: Jan 15 (Fri) 18:30', trip2).date, '2027-01-15'); assert.equal(parseDateRaw('15 January 2027', trip2).date, '2027-01-15');
+  assert.equal(parseDateRaw('March 5, 2027', trip2).date, '2027-03-05'); assert.equal(parseDateRaw('Mar 5', trip2).date, null); assert.equal(parseDateRaw('Jan 15th', trip2).date, '2027-01-15');
+});
+await t('normalizeRow: era text beats a wrong model ISO date; never guesses; flags outside-trip; maps kinds', () => {
+  const a = normalizeRow({ kind: 'hotel', title: 'Hotel X', date_raw: '令和9年1月14日', date: '2019-01-14', end_date_raw: '令和9年1月16日' }, trip2);
+  assert.equal(a.date, '2027-01-14'); assert.ok(a.flags.includes('date_corrected')); assert.equal(a.end_date, '2027-01-16'); assert.equal(a.kind, 'hotel');
+  const b = normalizeRow({ kind: 'restaurant', title: 'Unagi', date_raw: '1月15日', date: '2025-01-15', time: '18:30' }, trip2);
+  assert.equal(b.date, '2027-01-15'); assert.equal(b.kind, 'meal'); assert.equal(b.time, '18:30');
+  const c = normalizeRow({ kind: 'sight', title: 'Castle', date_raw: '3月5日', date: '2027-03-05' }, trip2);
+  assert.equal(c.date, null); assert.ok(c.flags.includes('year_missing')); assert.equal(c.kind, 'spot');
+  const d = normalizeRow({ title: 'Far', date_raw: '2030年1月1日' }, trip2); assert.ok(d.flags.includes('outside_trip'));
+  assert.equal(normalizeRow({ title: '' }, trip2), null); assert.equal(normalizeRow({ title: 'x', time: '25:99' }, trip2).time, null);
+  assert.equal(normalizeRow({ title: 'x', kind: 'weird' }, trip2).kind, 'event');
+  assert.equal(normalizeRows({ items: Array.from({ length: 40 }, (_, i) => ({ title: 't' + i })) }, trip2).length, 20);
+});
+await t('geocodeRows: coordinates only on a real match; others flagged geo_pending; flights skipped', async () => {
+  const rows = [normalizeRow({ kind: 'hotel', title: 'Hotel A', address: 'Nagoya 1-1', date_raw: '2027/1/14' }, trip2), normalizeRow({ kind: 'sight', title: 'Nowhere Shrine', date_raw: '2027/1/15' }, trip2), normalizeRow({ kind: 'flight', title: 'XX1 TPE→NGO' }, trip2)];
+  const items = [{ id: 'a', kind: 'hotel', date: '2027-01-14', lat: 35.17, lon: 136.88 }];
+  await geocodeRows(rows, items, { geocode: async (b) => (b.text.includes('Nagoya') ? [{ osm_type: 'node', osm_id: 3, lat: '35.171', lon: '136.881', display_name: 'a, b, c, d', namedetails: { name: 'Hotel A' }, extratags: {} }] : []) });
+  assert.equal(rows[0].lat, 35.171); assert.ok(rows[0].flags.includes('geo_found')); assert.equal(rows[1].lat, null); assert.ok(rows[1].flags.includes('geo_pending')); assert.ok(!rows[2].flags.includes('geo_pending'));
+});
+await t('runExtract: model JSON -> validated rows; bad JSON retried once; not-travel reported', async () => {
+  let k = 0;
+  const good = JSON.stringify({ items: [{ kind: 'hotel', title: 'Hotel A', date_raw: '令和9年1月14日', place: 'Hotel A', ref: 'ABC123' }] });
+  const r = await runExtract({}, { trip: trip2, items: [], today: '2026-12-15', name: 'x.pdf', text: 'abc', images: [] }, { callModel: async () => ({ text: ++k === 1 ? 'nope' : good, provider: 'mock' }), geocode: async () => [] });
+  assert.equal(k, 2); assert.equal(r.rows[0].date, '2027-01-14'); assert.equal(r.rows[0].ref, 'ABC123');
+  const r2 = await runExtract({}, { trip: trip2, items: [], today: '2026-12-15', name: 'x', text: '', images: ['data:image/jpeg;base64,AA'] }, { callModel: async () => ({ text: '{"items":[],"problem":"not_travel"}', provider: 'mock' }) });
+  assert.equal(r2.rows.length, 0); assert.equal(r2.problem, 'not_travel');
 });
 console.log(n + ' tests passed');

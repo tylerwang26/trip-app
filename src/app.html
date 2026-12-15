@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.21.2 2026-12-15 (v0.21.2 AI 回答點名的地點一律附「加入行程」卡片（伺服器補提案＋網路店名用地圖查位置，標示「地圖位置待確認」）、按鈕移到卡片標題下、唯讀成員顯示停用按鈕; v0.21.1 AI 詢問改串流回傳（狀態＋心跳，連線不再閒置）、45 秒總時限可給部分答案、地圖查詢並行、網路中斷顯示重試鈕; v0.21 AI 詢問框: 浮動 AI 按鈕 → 底部對話框，問行程附近的店／商品是否有賣，AI 只提議地點卡片，按「加入行程」才寫入（可復原）；後端 src/ask.js: places_near=OpenStreetMap Overpass、web_search、get_itinerary、propose_item; v0.20.2 首頁預設行程列表（不再自動進入唯一行程）、App 圖示改藍天白雲＋紅色行李箱; v0.20.1 退稅指南卡片預設收合; v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.22 2026-12-15 (v0.22 匯入圖片／PDF: 新增項目時可拍照／選相簿／選 PDF（可多個），PDF 有文字層直接讀文字、掃描檔轉頁面圖，AI 讀出訂房／機票／訂位，預覽可編輯後按確認才寫入（來源標記、可復原）；年號與年份對照旅程日期、不猜日期、座標只在地圖查到時填; v0.21.2 AI 回答點名的地點一律附「加入行程」卡片（伺服器補提案＋網路店名用地圖查位置，標示「地圖位置待確認」）、按鈕移到卡片標題下、唯讀成員顯示停用按鈕; v0.21.1 AI 詢問改串流回傳（狀態＋心跳，連線不再閒置）、45 秒總時限可給部分答案、地圖查詢並行、網路中斷顯示重試鈕; v0.21 AI 詢問框: 浮動 AI 按鈕 → 底部對話框，問行程附近的店／商品是否有賣，AI 只提議地點卡片，按「加入行程」才寫入（可復原）；後端 src/ask.js: places_near=OpenStreetMap Overpass、web_search、get_itinerary、propose_item; v0.20.2 首頁預設行程列表（不再自動進入唯一行程）、App 圖示改藍天白雲＋紅色行李箱; v0.20.1 退稅指南卡片預設收合; v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -76,6 +76,12 @@ textarea{min-height:90px;resize:vertical}input:focus,select:focus,textarea:focus
 .msel{width:auto;min-height:calc(var(--u)*36px);padding:4px 10px;border-radius:999px;font-size:max(16px,calc(var(--u)*14px));font-weight:600}
 .card.leg{border:1.5px dashed var(--line);box-shadow:none;background:transparent}
 @media (max-width:520px){.sheet .bd{grid-template-columns:1fr}.scrim{align-items:flex-end;padding:0}.sheet{border-radius:24px 24px 0 0;max-height:92dvh}}
+/* v0.22 匯入圖片／PDF (2026-12-15) */
+.sheet.impp{display:flex;flex-direction:column;max-height:min(92dvh,760px);overflow:hidden}.impp .hd .mico{margin:0;flex:none}.impp .hd span:not(.mico){flex:1}#impbody{flex:1;min-height:0;display:flex;flex-direction:column}
+.impwrap{display:flex;flex-direction:column;min-height:0;flex:1}.impscroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 14px 6px}.impft{border-top:1px solid var(--line);background:var(--glass-strong);flex-wrap:wrap;justify-content:stretch}.impft .btn{flex:1;justify-content:center;white-space:nowrap}
+.improw{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}.imphd{display:flex;align-items:center;justify-content:space-between;gap:8px}.imphd select{width:auto;min-width:96px;border-radius:999px}.imphd label.chk2{gap:8px}
+.impgrid{display:grid;grid-template-columns:1.35fr 1fr;gap:8px}.impgrid label.f{min-width:0}.improw textarea{min-height:56px}
+.impflags{display:flex;flex-wrap:wrap;gap:4px}.impflags .tag{margin:0}.impriv{margin-top:12px;font-size:calc(var(--u)*13px)}
 /* v0.21 AI 詢問框 (2026-12-15): bottom sheet on phones, FAB above the + button */
 .fab.ask{width:52px;height:52px;right:21px;bottom:calc(14px + 62px + 12px + env(safe-area-inset-bottom))}.fab.ask svg{width:24px;height:24px;stroke-width:2}
 .sheet.askp{display:flex;flex-direction:column;height:min(86dvh,720px);overflow:hidden}.askp .hd .mico{margin:0;flex:none}.askp .hd span:not(.mico){flex:1}
@@ -158,6 +164,7 @@ var ICON = { // Lucide, stroke 2
   home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   zin: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>', zout: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M8 11h6"/>', dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>', route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   taxfree: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m15 9-6 6"/><path d="M9 9h.01"/><path d="M15 15h.01"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
   send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
@@ -390,7 +397,7 @@ function tripView(app) {
   fsWire(); $('#calcb').onclick = function () { openCalc(); }; $('#askfab').onclick = openAsk;
   $('#bk').onclick = function () { S.tripId = null; S.d = null; loadTrips(); };
   Array.prototype.forEach.call(app.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { S.tab = b.getAttribute('data-tab'); render(); window.scrollTo(0, 0); }; });
-  var fab = $('#fab'); if (fab) fab.onclick = function () { var k = { plan: 'event', book: 'flight', docs: 'doc', spots: 'spot' }[S.tab]; if (S.tab === 'cost') expenseForm(null); else itemForm({ kind: k, date: S.tab === 'plan' || S.tab === 'spots' ? t.start_date : null }); };
+  var fab = $('#fab'); if (fab) fab.onclick = function () { var k = { plan: 'event', book: 'flight', docs: 'doc', spots: 'spot' }[S.tab]; var seed = { kind: k, date: S.tab === 'plan' || S.tab === 'spots' ? t.start_date : null }; if (S.tab === 'cost') expenseForm(null); else addChooser(seed); };
   Array.prototype.forEach.call(app.querySelectorAll('[data-edit]'), function (b) { b.onclick = function () { var it = d.items.filter(function (x) { return x.id === b.getAttribute('data-edit'); })[0]; if (it) itemForm(it); }; });
   Array.prototype.forEach.call(app.querySelectorAll('[data-eedit]'), function (b) { b.onclick = function () { var it = d.expenses.filter(function (x) { return x.id === b.getAttribute('data-eedit'); })[0]; if (it) expenseForm(it); }; });
   Array.prototype.forEach.call(app.querySelectorAll('[data-chk]'), function (b) { b.onclick = function () { var id = b.getAttribute('data-chk'), it = d.items.filter(function (x) { return x.id === id; })[0]; if (!it || !canEdit()) return; api('PATCH', '/api/items/' + id, { status: it.status === 'done' ? 'todo' : 'done' }).then(reload).catch(function (e) { toast(e.message); }); }; });
@@ -1564,13 +1571,14 @@ function askMsgHtml(m, mi) {
   return h;
 }
 /* v0.21.1: the answer arrives as an NDJSON stream (status lines + keepalive pings + one final line); a dropped connection becomes a message with a retry button */
-function askStream(payload, onStatus) {
+function askStream(payload, onStatus) { return streamPost('/api/trips/' + S.tripId + '/ask', Object.assign({ stream: true }, payload), onStatus); }
+function streamPost(url, payload, onStatus) {
   return new Promise(function (resolve, reject) {
     var ctl = new AbortController(), buf = '', NL = String.fromCharCode(10), done = false, idle;
     var bump = function () { clearTimeout(idle); idle = setTimeout(function () { ctl.abort(); }, 30000); };      // the server pings every 4 s, so 30 s of silence = the connection is dead
     var fail = function () { clearTimeout(idle); if (done) return; done = true; var er = new Error('network'); er.net = true; reject(er); };
     bump();
-    fetch('/api/trips/' + S.tripId + '/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ stream: true }, payload)), credentials: 'same-origin', signal: ctl.signal }).then(function (r) {
+    fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), credentials: 'same-origin', signal: ctl.signal }).then(function (r) {
       var ct = r.headers.get('content-type') || '';
       if (ct.indexOf('ndjson') < 0 || !r.body || !r.body.getReader) {
         return r.json().then(function (j) { clearTimeout(idle); done = true; if (r.status === 401) { S.me = null; render(); return reject(new Error('login')); } if (!r.ok || j.ok === false) return reject(new Error(j.error || ('錯誤 ' + r.status))); resolve(j); });
@@ -1593,6 +1601,148 @@ function askStream(payload, onStatus) {
       return pump();
     }).catch(fail);
   });
+}
+/* ---------- v0.22 2026-12-15: 匯入圖片／PDF — photos / scans / PDFs -> AI reads them -> editable preview -> only 確認 writes items (through the normal items endpoint) ---------- */
+var IMP_FLAG = { no_date: '日期待確認', year_missing: '文件沒寫年份，日期待確認', year_unclear: '年份看不清楚，日期待確認', year_inferred: '年份依旅程日期推定', date_corrected: '日期已依文件上的年號／年份更正', outside_trip: '日期不在旅程期間', geo_pending: '地圖位置待確認', geo_found: '座標由地圖搜尋，請確認位置' };
+var IMP_WARN = ['no_date', 'year_missing', 'year_unclear', 'outside_trip', 'geo_pending', 'date_corrected'];
+function addChooser(seed) {
+  var el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = '<div class="sheet glass glass2" role="dialog" aria-label="新增項目"><div class="hd"><span>新增項目</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="scanb">' +
+    '<button class="btn primary scanbtn" data-manual style="width:100%;margin-bottom:10px">' + ic('pencil') + '手動新增</button>' +
+    '<button class="btn scanbtn" data-imp style="width:100%">' + ic('upload') + '匯入圖片／PDF</button>' +
+    '<div class="sub" style="margin-top:10px">匯入：拍照、選相簿照片或 PDF（訂房／機票／訂位確認），AI 讀出內容，先給你檢查，確認後才寫進行程。</div></div></div>';
+  document.body.appendChild(el);
+  var close = function () { el.remove(); document.removeEventListener('keydown', k); }, k = function (e) { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', k); el.addEventListener('mousedown', function (e) { if (e.target === el) close(); }); el.querySelector('[data-x]').onclick = close;
+  el.querySelector('[data-manual]').onclick = function () { close(); itemForm(seed); };
+  el.querySelector('[data-imp]').onclick = function () { close(); openImport(); };
+}
+function readAB(file) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = function () { rej(new Error('讀不到檔案')); }; fr.readAsArrayBuffer(file); }); }
+function impPdf(file) {          // text layer first (no OCR needed); scanned PDFs: up to 6 pages rendered to JPEG
+  return readAB(file).then(function (buf) {
+    return (pdfLib || (pdfLib = import('/pdfjs/pdf.min.mjs').then(function (m) { m.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs'; return m; }))).then(function (lib) { return lib.getDocument({ data: buf }).promise; });
+  }).then(function (doc) {
+    var n = doc.numPages, text = '', chain = Promise.resolve();
+    for (var p = 1; p <= Math.min(n, 12); p++) (function (p) {
+      chain = chain.then(function () { return doc.getPage(p).then(function (pg) { return pg.getTextContent(); }).then(function (tc) {
+        var line = ''; tc.items.forEach(function (it) { line += it.str + (it.hasEOL ? String.fromCharCode(10) : ' '); }); text += '--- 第 ' + p + ' 頁 ---' + String.fromCharCode(10) + line + String.fromCharCode(10);
+      }); });
+    })(p);
+    return chain.then(function () {
+      var plain = text.replace(/--- 第 \d+ 頁 ---/g, '').replace(/\s+/g, '');
+      if (plain.length >= 80) return { kind: 'text', text: text.slice(0, 24000), pages: n };
+      var imgs = [], c2 = Promise.resolve(), cap = Math.min(n, 6);
+      for (var q = 1; q <= cap; q++) (function (q) {
+        c2 = c2.then(function () { return doc.getPage(q).then(function (pg) {
+          var v0 = pg.getViewport({ scale: 1 }), sc = Math.min(2.5, 1300 / v0.width), v = pg.getViewport({ scale: sc }), cv = document.createElement('canvas'); cv.width = Math.round(v.width); cv.height = Math.round(v.height);
+          var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+          return pg.render({ canvasContext: g, viewport: v }).promise.then(function () { imgs.push(cv); });
+        }); });
+      })(q);
+      return c2.then(function () {
+        var qual = 0.72, out = [], size = function (a) { return a.reduce(function (m, u) { return m + u.length; }, 0); };
+        for (var tries = 0; tries < 4; tries++) { out = imgs.map(function (cv) { return cv.toDataURL('image/jpeg', qual); }); if (size(out) < 3.3 * 1024 * 1024) break; qual -= 0.15; }
+        if (size(out) >= 3.5 * 1024 * 1024) out = out.slice(0, 3);
+        return { kind: 'images', images: out, pages: n };
+      });
+    });
+  });
+}
+function impPayload(file) {
+  var isPdf = file.type === 'application/pdf' || /[.]pdf$/i.test(file.name);
+  if (isPdf) { if (file.size > 20 * 1024 * 1024) return Promise.reject(new Error('PDF 超過 20 MB')); return impPdf(file).catch(function (e) { throw new Error('這個 PDF 讀不了（' + e.message + '）'); }); }
+  return shrinkPhoto(file, 1600).then(function (r) { return { kind: 'images', images: [r.dataUrl] }; }, function () { throw new Error('這張照片讀不了（HEIC 請用相機直接拍或轉成 JPG）'); });
+}
+function openImport() {
+  var t = S.d.trip, days = askDays(), IMP = { files: [], rows: [], errs: [], step: 'pick' };
+  var el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = '<div class="sheet glass glass2 impp" role="dialog" aria-label="匯入圖片或 PDF"><div class="hd"><span class="mico" aria-hidden="true">' + ic('upload') + '</span><span>匯入圖片／PDF</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div id="impbody"></div></div>';
+  document.body.appendChild(el);
+  var body = $('#impbody', el), close = function () { el.remove(); document.removeEventListener('keydown', k); }, k = function (e) { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', k); el.addEventListener('mousedown', function (e) { if (e.target === el) close(); }); $('[data-x]', el).onclick = close;
+  var priv = '<div class="sub impriv">檔案內容（照片、PDF 的文字或頁面圖）會傳給 AI 服務商（OpenAI）讀取。檔案不會存到旅遊管理；只有你按「確認」的項目才會寫進行程。</div>';
+  function pick() {
+    IMP.step = 'pick';
+    body.innerHTML = '<div class="scanb"><div class="sub" style="margin-bottom:12px">訂房、機票、車票、餐廳預約的確認信截圖、照片或 PDF 都可以，可一次選多個。</div><div class="scanrow">' +
+      '<label class="btn primary scanbtn">' + ic('camera') + '拍照<input type="file" accept="image/*" capture="environment" hidden data-in></label>' +
+      '<label class="btn scanbtn">' + ic('image') + '相簿照片<input type="file" accept="image/*" multiple hidden data-in></label>' +
+      '<label class="btn scanbtn">' + ic('file') + 'PDF<input type="file" accept="application/pdf,.pdf" multiple hidden data-in></label></div>' + priv + '</div>';
+    Array.prototype.forEach.call(body.querySelectorAll('[data-in]'), function (inp) { inp.onchange = function () { var fl = Array.prototype.slice.call(inp.files).slice(0, 6); if (fl.length) run(fl); }; });
+  }
+  function run(files) {
+    IMP.step = 'busy'; IMP.rows = []; IMP.errs = [];
+    var prog = function (txt) { body.innerHTML = '<div class="scanb"><div><span class="spin"></span> ' + esc(txt) + '</div><div class="sub" style="margin-top:8px">每個檔案約 10–40 秒，請不要離開這個畫面。</div></div>'; };
+    var chain = Promise.resolve();
+    files.forEach(function (f, i) {
+      chain = chain.then(function () {
+        prog('(' + (i + 1) + '/' + files.length + ') 處理 ' + f.name + '…');
+        return impPayload(f).then(function (pl) {
+          return streamPost('/api/trips/' + S.tripId + '/extract', { name: f.name, text: pl.text, images: pl.images }, function (s) { prog('(' + (i + 1) + '/' + files.length + ') ' + f.name + '：' + s); }).then(function (r) {
+            if (!r.ok) throw new Error('AI 回答格式不對，請重試');
+            if (!r.rows.length) throw new Error(r.problem === 'unreadable' ? '看不清楚內容' : '這個檔案裡沒有找到可以放進行程的項目');
+            r.rows.forEach(function (row) { row._file = f.name; row.inc = true; IMP.rows.push(row); });
+          });
+        }).catch(function (e) { if (e.message === 'login') throw e; IMP.errs.push({ name: f.name, msg: e.net ? '連線中斷（手機切到背景或網路不穩），可以重試' : e.message, file: f, net: !!e.net }); });
+      });
+    });
+    chain.then(function () { preview(); }).catch(function (e) { if (e.message !== 'login') { IMP.errs.push({ name: '', msg: e.message }); preview(); } });
+  }
+  function rowHtml(r, i) {
+    var kinds = Object.keys(KIND).filter(function (x) { return ['doc', 'todo'].indexOf(x) < 0; });
+    var flags = (r.flags || []).map(function (f) { return '<span class="tag' + (IMP_WARN.indexOf(f) >= 0 ? ' todo' : '') + '">' + esc(IMP_FLAG[f] || f) + '</span>'; }).join('');
+    return '<div class="card improw" data-i="' + i + '"><div class="imphd"><label class="chk2"><input type="checkbox" data-inc' + (r.inc ? ' checked' : '') + ' aria-label="加入這筆"><span>加入</span></label>' +
+      '<select data-f="kind" aria-label="類別">' + kinds.map(function (x) { return '<option value="' + x + '"' + (r.kind === x ? ' selected' : '') + '>' + esc(KIND[x]) + '</option>'; }).join('') + '</select></div>' +
+      '<label class="f w">名稱<input data-f="title" maxlength="120" value="' + esc(r.title) + '"></label>' +
+      '<div class="impgrid"><label class="f">日期' + (r.kind === 'hotel' ? '（入住）' : '') + '<input type="date" data-f="date" value="' + esc(r.date || '') + '"></label><label class="f">時間<input type="time" data-f="time" value="' + esc(r.time || '') + '"></label>' +
+      (r.kind === 'hotel' || r.end_date ? '<label class="f">結束日（退房）<input type="date" data-f="end_date" value="' + esc(r.end_date || '') + '"></label>' : '') + '<label class="f">編號<input data-f="ref" maxlength="80" value="' + esc(r.ref || '') + '"></label></div>' +
+      '<label class="f w">地點<input data-f="place" maxlength="120" value="' + esc(r.place || '') + '"></label><label class="f w">地址<input data-f="address" maxlength="200" value="' + esc(r.address || '') + '"></label>' +
+      '<label class="f w">備註<textarea data-f="note" maxlength="600" rows="2">' + esc(r.note || '') + '</textarea></label>' +
+      '<div class="impflags">' + flags + '<span class="tag">來源：' + esc(r._file) + '</span></div></div>';
+  }
+  function preview() {
+    IMP.step = 'preview';
+    var errs = IMP.errs.map(function (e) { return '<div class="warnline">' + esc((e.name ? e.name + '：' : '') + e.msg) + '</div>'; }).join('');
+    var retry = IMP.errs.filter(function (e) { return e.net; }).length ? '<div class="askact"><button class="btn" data-retry>' + ic('undo') + '重試失敗的檔案</button></div>' : '';
+    if (!IMP.rows.length) { body.innerHTML = '<div class="scanb">' + (errs || '<div class="warnline">沒有找到可匯入的項目。</div>') + retry + '<div class="askact"><button class="btn primary" data-again>' + ic('upload') + '重新選檔案</button><button class="btn" data-manual>手動新增</button></div></div>'; wireTop(); return; }
+    var dayOpts = '<option value="">不指定日期</option>' + days.map(function (d) { return '<option value="' + d + '">' + md(d) + '（' + wd(d) + '）</option>'; }).join('');
+    body.innerHTML = '<div class="impwrap"><div class="impscroll"><div class="sub" style="margin-bottom:8px">找到 ' + IMP.rows.length + ' 個項目。請檢查、修改、取消勾選不要的，按「確認」才會加入行程。日期若文件沒寫清楚會留白，不會亂猜。</div>' + errs + retry +
+      '<label class="f w" style="margin-bottom:10px">沒有日期的項目放到<select id="impday">' + dayOpts + '</select></label>' + IMP.rows.map(rowHtml).join('') + '</div>' +
+      '<div class="ft impft"><button class="btn primary" data-ok>' + ic('check') + '<span id="impn"></span></button><button class="btn" data-again>重新選檔案</button><button class="btn" data-cancel>取消</button></div></div>';
+    var upd = function () { var n = IMP.rows.filter(function (r) { return r.inc; }).length; $('#impn', body).textContent = '確認，加入 ' + n + ' 筆'; $('[data-ok]', body).disabled = !n; }; upd();
+    Array.prototype.forEach.call(body.querySelectorAll('.improw'), function (card) {
+      var r = IMP.rows[Number(card.getAttribute('data-i'))];
+      $('[data-inc]', card).onchange = function () { r.inc = this.checked; upd(); };
+      Array.prototype.forEach.call(card.querySelectorAll('[data-f]'), function (inp) { inp.onchange = inp.oninput = function () { r[inp.getAttribute('data-f')] = inp.value; if (inp.getAttribute('data-f') === 'kind' && (r.kind === 'hotel')) { /* end date field appears on next render */ } }; });
+    });
+    wireTop();
+    $('[data-ok]', body).onclick = function () { commit($('#impday', body).value); };
+    $('[data-cancel]', body).onclick = close;
+  }
+  function wireTop() {
+    var a = $('[data-again]', body); if (a) a.onclick = pick;
+    var m = $('[data-manual]', body); if (m) m.onclick = function () { close(); itemForm({ kind: 'event', date: t.start_date }); };
+    var rt = $('[data-retry]', body); if (rt) rt.onclick = function () { var fs = IMP.errs.filter(function (e) { return e.net && e.file; }).map(function (e) { return e.file; }); var keep = IMP.rows.slice(); run(fs); var prev = preview; preview = function () { IMP.rows = keep.concat(IMP.rows); preview = prev; prev(); }; };
+  }
+  function commit(defDay) {
+    var rows = IMP.rows.filter(function (r) { return r.inc && String(r.title || '').trim(); }), ids = [], done = 0, failed = 0;
+    body.innerHTML = '<div class="scanb"><span class="spin"></span> 加入行程中…</div>';
+    var chain = Promise.resolve();
+    rows.forEach(function (r) {
+      chain = chain.then(function () {
+        var note = '匯入・來源：' + r._file + (r.note ? String.fromCharCode(10) + r.note : '') + (r.flags && r.flags.indexOf('geo_found') >= 0 ? String.fromCharCode(10) + '（座標由地圖搜尋，請確認位置）' : '') + (!r.date && !defDay ? String.fromCharCode(10) + '（文件沒有清楚的日期，請補上）' : '');
+        return api('POST', '/api/trips/' + S.tripId + '/items', { kind: r.kind, date: r.date || defDay || null, time: r.time || null, end_date: r.end_date || null, end_time: r.end_time || null, title: r.title, place: r.place || '', address: r.address || '', ref: r.ref || '', lat: r.lat, lon: r.lon, status: r.ref && (r.kind === 'hotel' || r.kind === 'flight') ? 'booked' : 'todo', note: note })
+          .then(function (j) { ids.push({ id: j.id, title: r.title }); done++; }, function (e) { if (e.message === 'login') throw e; failed++; });
+      });
+    });
+    chain.then(function () { return reload(); }).then(function () {
+      IMP.step = 'done';
+      body.innerHTML = '<div class="scanb"><div class="okline">' + ic('check') + '已加入 ' + done + ' 筆' + (failed ? '，' + failed + ' 筆失敗' : '') + '</div><div class="sub" style="margin:8px 0">' + ids.map(function (x) { return esc(x.title); }).join('、') + '</div>' +
+        '<div class="askact"><button class="btn" data-undo>' + ic('undo') + '復原全部</button><button class="btn primary" data-done>完成</button></div></div>';
+      $('[data-done]', body).onclick = close;
+      $('[data-undo]', body).onclick = function () { var b = this; b.disabled = true; ids.reduce(function (p, x) { return p.then(function () { return api('DELETE', '/api/items/' + x.id).catch(function () {}); }); }, Promise.resolve()).then(function () { return reload(); }).then(function () { toast('已復原，剛加入的項目都刪除了'); close(); }); };
+    }).catch(function (e) { if (e.message !== 'login') { toast(e.message); preview(); } });
+  }
+  pick();
 }
 function openAsk() {
   if (ASK.tripId !== S.tripId) { ASK.tripId = S.tripId; ASK.msgs = []; ASK.loc = null; ASK.busy = false; }

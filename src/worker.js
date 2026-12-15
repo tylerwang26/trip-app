@@ -9,11 +9,13 @@
 //   Calc    GET/POST /api/trips/:id/calc (v0.19 calculator history, members; v0.20 optional tax-refund line b.tf -> tf_* columns, migration 0012), DELETE /api/calc/:id (own row or owner)
 //   Receipt POST /api/trips/:id/receipt {image: data URL} (editors; per-user limits; returns the structured guess, stores nothing)
 //   Ask     POST /api/trips/:id/ask {question, loc?, no_loc?, history?} (v0.21; any member may ask, nothing is written; owner/editor add the proposed places through the normal items endpoint)
+//   Import  POST /api/trips/:id/extract {name, text | images[]} (v0.22, editors; NDJSON stream; returns preview rows, writes and stores nothing)
 //   People  POST /api/trips/:id/members {email, role}, DELETE /api/trips/:id/members/:email   (owner only)
 // Roles: owner (everything) / editor (rows + trip details) / viewer (read).  Secrets: RESEND_API_KEY.  Vars: MAIL_FROM, ADMIN_EMAILS (may create the first trip).
 import APP_HTML from './app.html';
 import { recognize, hasProvider } from './receipt.js';
 import { runAsk, hasAskProvider } from './ask.js';
+import { runExtract } from './extract.js';
 
 const DAY = 86400e3, SESSION_MS = 30 * DAY, CODE_MS = 10 * 60e3;
 const MAX_FILE = 25 * 1024 * 1024;
@@ -475,6 +477,27 @@ async function route(req, env) {
       }
       try { return json({ ok: true, role, ...(await runAsk(env, ctx)) }); }
       catch (e) { console.log('ask error', e && e.message); return bad(e && e.timeout ? 'AI 想太久了，請換個問法再試一次' : 'AI 服務暫時失敗，請稍後再試', 502); }
+    }
+    if (sub === 'extract' && m === 'POST') {          // v0.22: 匯入圖片／PDF -> preview rows.  Files are processed in memory only.
+      if (!canEdit(role)) return bad('forbidden', 403);
+      if (!hasProvider(env)) return bad('尚未設定辨識金鑰', 503);
+      const len = Number(req.headers.get('content-length') || 0); if (len > 4.6 * 1024 * 1024) return bad('檔案內容太大，請少選幾頁或縮小照片', 413);
+      const b = await req.json().catch(() => ({})), text = typeof b.text === 'string' ? b.text.slice(0, 24000) : '';
+      const images = (Array.isArray(b.images) ? b.images : []).slice(0, 6).map(String).filter((u) => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 3.6 * 1024 * 1024);
+      if (text.trim().length < 20 && !images.length) return bad('沒有可讀的內容（請用 JPG／PNG／WebP 照片或 PDF）');
+      const hour = new Date().toISOString().slice(0, 13), day = hour.slice(0, 10);
+      if (!(await rate(env, 'imp-h:' + me, hour, 12)) || !(await rate(env, 'imp-d:' + me, day, 40)) || !(await rate(env, 'imp-all', day, 250))) return bad('今天匯入的次數用完了，明天再試或手動輸入', 429);
+      const [t, its] = await Promise.all([env.DB.prepare('SELECT name, dest, start_date, end_date FROM trips WHERE id = ?').bind(tid).first(), env.DB.prepare('SELECT id, kind, date, lat, lon FROM items WHERE trip_id = ?').bind(tid).all()]);
+      const ctx = { trip: t, items: its.results, today: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), name: str(b.name, 80).replace(/[\u0000-\u001f"]/g, ' ') || '檔案', text: text.trim() || '', images: text.trim().length >= 20 ? [] : images };
+      const NL = String.fromCharCode(10), { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder();
+      const send = (o) => w.write(enc.encode(JSON.stringify(o) + NL)).catch(() => {});
+      const ka = setInterval(() => { send({ t: 'ping' }); }, 4000);
+      (async () => {
+        try { await send({ t: 'status', text: '開始處理…' }); const r = await runExtract(env, ctx, { onStatus: (x) => { send({ t: 'status', text: x }); } }); await send({ t: 'done', ...r }); }
+        catch (e) { console.log('extract error', e && e.message); await send({ t: 'error', error: '辨識服務暫時失敗，請稍後再試或手動輸入' }); }
+        finally { clearInterval(ka); w.close().catch(() => {}); }
+      })();
+      return new Response(readable, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' } });
     }
     if (sub === 'legmode' && m === 'PUT') {                    // the mode chosen for a suggested connector (mode = '' clears it back to the automatic guess)
       if (!canEdit(role)) return bad('forbidden', 403);

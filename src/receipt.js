@@ -144,3 +144,46 @@ export async function recognize(env, dataUrl, tripCurs) {
   }
   return { ...res, provider: used.provider, model: used.model };
 }
+
+// ---- v0.22 2026-12-15: generic multi-image / text -> JSON call for 匯入圖片／PDF (src/extract.js).  Same provider order and model discovery as the receipt flow. ----
+function partsOf(images) { return (images || []).map((u) => ({ u, m: /^data:(.*?);base64,(.*)$/.exec(u) })).filter((x) => x.m); }
+export async function callVisionJSON(env, { system, text, images }) {
+  if (env.IMPORT_MOCK) return { text: String(env.IMPORT_MOCK), provider: 'mock', model: 'mock' };      // tests only (--var on wrangler dev), never set in production
+  const imgs = partsOf(images), errs = [];
+  const run = {
+    OPENAI_API_KEY: async () => {
+      const model = await resolveModel(env, 'openai');
+      const content = [...imgs.map((x) => ({ type: 'image_url', image_url: { url: x.u, detail: 'high' } })), { type: 'text', text }];
+      const body = { model, messages: [{ role: 'system', content: system }, { role: 'user', content }], response_format: { type: 'json_object' } };
+      if (/^gpt-4/.test(model)) { body.max_tokens = 4000; body.temperature = 0; } else body.max_completion_tokens = 8000;
+      const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.OPENAI_API_KEY }, body: JSON.stringify(body), signal: AbortSignal.timeout(55000) });
+      if (!r.ok) throw new Error('OpenAI ' + r.status);
+      return { text: (await r.json()).choices[0].message.content, provider: 'openai', model };
+    },
+    GOOGLE_API_KEY: async () => {
+      const model = await resolveModel(env, 'gemini');
+      const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [...imgs.map((x) => ({ inlineData: { mimeType: x.m[1], data: x.m[2] } })), { text }] }], generationConfig: { maxOutputTokens: 4000, temperature: 0, responseMimeType: 'application/json' } };
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GOOGLE_API_KEY }, body: JSON.stringify(body), signal: AbortSignal.timeout(55000) });
+      if (!r.ok) throw new Error('Gemini ' + r.status);
+      return { text: (await r.json()).candidates[0].content.parts.map((p) => p.text || '').join(''), provider: 'gemini', model };
+    },
+    ANTHROPIC_API_KEY: async () => {
+      const model = await resolveModel(env, 'anthropic');
+      const body = { model, max_tokens: 4000, temperature: 0, system, messages: [{ role: 'user', content: [...imgs.map((x) => ({ type: 'image', source: { type: 'base64', media_type: x.m[1], data: x.m[2] } })), { type: 'text', text }] }] };
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body), signal: AbortSignal.timeout(55000) });
+      if (!r.ok) throw new Error('Anthropic ' + r.status);
+      return { text: (await r.json()).content[0].text, provider: 'anthropic', model };
+    },
+  };
+  for (const key of ['OPENAI_API_KEY', 'GOOGLE_API_KEY', 'ANTHROPIC_API_KEY']) { if (!env[key]) continue; try { return await run[key](); } catch (e) { errs.push(e.message); } }
+  if (env.AI && imgs.length <= 1) {
+    for (const model of WORKERS_AI_MODELS) {
+      try {
+        const out = await env.AI.run(model, { messages: [{ role: 'system', content: system }, { role: 'user', content: [{ type: 'text', text }, ...imgs.map((x) => ({ type: 'image_url', image_url: { url: x.u } }))] }], max_tokens: 2500, temperature: 0 });
+        const t = typeof out === 'string' ? out : (out && (out.response && typeof out.response === 'object' ? JSON.stringify(out.response) : out.response)) || '';
+        if (t) return { text: String(t), provider: 'workers-ai', model };
+      } catch (e) { errs.push('WorkersAI ' + (e && e.message)); }
+    }
+  }
+  const err = new Error('all providers failed: ' + errs.join(', ')); err.providerFailed = true; throw err;
+}
