@@ -8,3 +8,5 @@ seed/
 assets/
 scripts/geocode.py
 scripts/make_booklet.py
+scripts/.media*
+scripts/__pycache__/

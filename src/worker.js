@@ -48,6 +48,17 @@ const MODES = ['foot', 'uber', 'metro', 'train', 'bus', 'car', 'ship', 'plane'];
 const canEdit = (role) => role === 'owner' || role === 'editor';
 
 // ---- row cleaners: whitelist + length caps, so a bad client cannot store anything odd ----
+function cleanLinks(v) {            // [{t, u, k, by}] -> JSON text (max 8, https only) or null
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  if (!Array.isArray(v)) return null;
+  const out = [];
+  for (const x of v.slice(0, 8)) {
+    if (!x || typeof x !== 'object') continue;
+    const u = String(x.u || '').trim(); if (!/^https:\/\/[^\s"'<>]{4,490}$/i.test(u)) continue;
+    out.push({ t: str(x.t, 90).trim() || u, u, k: x.k === 'blog' ? 'blog' : 'web', by: str(x.by, 40).trim() });
+  }
+  return out.length ? JSON.stringify(out) : null;
+}
 function cleanItem(b, partial = false) {
   const o = {};
   const put = (k, v) => { if (!partial || b[k] !== undefined) o[k] = v; };
@@ -60,6 +71,8 @@ function cleanItem(b, partial = false) {
   const lat = num(b.lat), lon = num(b.lon);
   put('lat', lat != null && Math.abs(lat) <= 90 && lon != null && Math.abs(lon) <= 180 ? lat : null); put('lon', lat != null && Math.abs(lat) <= 90 && lon != null && Math.abs(lon) <= 180 ? lon : null);
   put('mode', MODES.includes(b.mode) ? b.mode : null);
+  put('image_url', typeof b.image_url === 'string' && /^https:\/\/[^\s"'<>]{4,490}$/i.test(b.image_url.trim()) ? b.image_url.trim() : null);
+  put('links', cleanLinks(b.links));
   put('image_id', typeof b.image_id === 'string' && /^[a-f0-9]{16}$/.test(b.image_id) ? b.image_id : null);
   if (o.url && !/^https?:\/\//i.test(o.url)) o.url = '';          // links only http(s): no javascript: URLs
   return o;
@@ -85,8 +98,8 @@ function cleanTrip(b, partial = false) {
 
 async function insertItem(env, tripId, o, who, now) {
   const id = hex(8);
-  await env.DB.prepare('INSERT INTO items (id, trip_id, kind, date, time, end_date, end_time, title, place, address, phone, url, ref, status, note, cost, currency, lat, lon, image_id, mode, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, tripId, o.kind, o.date, o.time, o.end_date, o.end_time, o.title, o.place, o.address, o.phone, o.url, o.ref, o.status, o.note, o.cost, o.currency, o.lat, o.lon, o.image_id, o.mode, who, now).run();
+  await env.DB.prepare('INSERT INTO items (id, trip_id, kind, date, time, end_date, end_time, title, place, address, phone, url, ref, status, note, cost, currency, lat, lon, image_id, mode, image_url, links, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, tripId, o.kind, o.date, o.time, o.end_date, o.end_time, o.title, o.place, o.address, o.phone, o.url, o.ref, o.status, o.note, o.cost, o.currency, o.lat, o.lon, o.image_id, o.mode, o.image_url, o.links, who, now).run();
   return id;
 }
 async function insertExpense(env, tripId, o, who, now) {
@@ -190,6 +203,17 @@ async function route(req, env) {
     if (!r || !r.ok) return bad('地址查詢暫時不能用，請改填座標', 502);
     const j = await r.json().catch(() => []);
     return json({ ok: true, results: (Array.isArray(j) ? j : []).slice(0, 5).map((x) => ({ label: String(x.display_name || '').slice(0, 200), lat: Number(x.lat), lon: Number(x.lon) })).filter((x) => isFinite(x.lat) && isFinite(x.lon)) });
+  }
+
+  if (p === '/api/place-media' && m === 'GET') {            // v0.9: place name -> a freely licensed photo + Wikipedia page (Wikipedia zh/ja/en; only the typed place name is sent; logged-in users only)
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 120); if (q.length < 2) return bad('請輸入地點名稱');
+    for (const lang of ['zh', 'ja', 'en']) {
+      const r = await fetch('https://' + lang + '.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&prop=pageimages%7Cinfo&inprop=url&piprop=thumbnail&pithumbsize=960&redirects=1&gsrsearch=' + encodeURIComponent(q), { headers: { 'user-agent': 'trip-app-media/1.0 (family trip planner)', accept: 'application/json' } }).catch(() => null);
+      if (!r || !r.ok) continue;
+      const j = await r.json().catch(() => null), pg = j && j.query && j.query.pages ? Object.values(j.query.pages)[0] : null;
+      if (pg && pg.thumbnail && /^https:\/\//.test(pg.thumbnail.source || '')) return json({ ok: true, image: pg.thumbnail.source, title: String(pg.title || '').slice(0, 90), page: /^https:\/\//.test(pg.fullurl || '') ? pg.fullurl : null, lang });
+    }
+    return json({ ok: true, image: null });
   }
 
   // ---- trips ----

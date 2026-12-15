@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.3 2026-12-15 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.9 2026-12-15 (v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -38,7 +38,9 @@ main{max-width:780px;margin:0 auto;padding:6px 14px calc(110px + env(safe-area-i
 .tag.booked{color:var(--ok)}.tag.todo{color:var(--warn)}.tag.done{color:var(--ok)}
 a{color:var(--accent);text-decoration:none;font-weight:600}.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .lk{display:inline-flex;align-items:center;gap:5px;height:calc(var(--u)*34px);padding:0 13px;border-radius:999px;background:var(--well);font-size:calc(var(--u)*14px);font-weight:700}
-.thumb{width:calc(var(--u)*78px);height:calc(var(--u)*78px);border-radius:14px;object-fit:cover;flex:none;cursor:zoom-in;display:block;box-shadow:0 0 0 1px var(--line)}
+.thumb{width:calc(var(--u)*78px);height:calc(var(--u)*78px);border-radius:14px;object-fit:cover;flex:none;cursor:zoom-in;display:block;box-shadow:0 0 0 1px var(--line);margin-top:8px}
+.row .t.th{width:calc(var(--u)*84px)}.lcol{flex:none;width:calc(var(--u)*78px)}.lcol .thumb{margin-top:2px}
+.vlinks{max-width:640px;margin:14px auto 0;padding:0 16px;text-align:left;color:#e8ebf5}.vlinks h3{margin:18px 0 6px;font-size:calc(var(--u)*15px);color:#aab3cc}.vlinks a{display:block;padding:10px 12px;margin:6px 0;border-radius:12px;background:rgba(255,255,255,.09);color:#fff;font-weight:600;font-size:calc(var(--u)*15px);word-break:break-all}.vlinks a small{display:block;color:#aab3cc;font-weight:500;font-size:calc(var(--u)*12.5px);word-break:normal}
 .btn{border:0;border-radius:999px;height:calc(var(--u)*46px);padding:0 20px;cursor:pointer;background:var(--well);font-weight:700;display:inline-flex;align-items:center;gap:8px;font-size:calc(var(--u)*16px)}
 .btn.primary{background:linear-gradient(135deg,var(--primary1),var(--primary2));color:#fff}.btn.danger{color:var(--danger)}.btn:disabled{opacity:.4}
 nav.tabs{position:fixed;left:12px;right:86px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:20;display:flex;gap:2px;padding:5px;border-radius:999px;max-width:560px}
@@ -250,7 +252,23 @@ function mapLinks(it) {
   var m = it.lat != null ? MAPS3D + '?lat=' + it.lat + '&lon=' + it.lon : MAPS3D + '?q=' + encodeURIComponent(qOf(it));
   return '<a class="lk" href="' + esc(g) + '" target="_blank" rel="noopener">' + ic('map') + 'Google 地圖</a><a class="lk" href="' + esc(m) + '" target="_blank" rel="noopener">' + ic('map') + '立體地圖</a>';
 }
-function thumbOf(it) { return it.image_id ? '<img class="thumb" loading="lazy" alt="' + esc(it.title) + '" src="/api/files/' + it.image_id + '" data-zoom="' + it.image_id + '">' : ''; }
+function imgSrc(it) { return it.image_id ? '/api/files/' + it.image_id : (it.image_url || ''); }
+function thumbOf(it) { var u = imgSrc(it); return u ? '<img class="thumb" loading="lazy" referrerpolicy="no-referrer" alt="' + esc(it.title) + '" src="' + esc(u) + '" data-zit="' + it.id + '" onerror="this.style.display=\'none\'">' : ''; }
+function linksOf(it) { try { var a = JSON.parse(it.links || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function cleanQ(it) { return String(it.place && it.kind !== 'meal' ? it.place : it.title).replace(/[（(].*?[）)]/g, ' ').replace(/^(午餐|晚餐|早餐)[：:]/, '').replace(/[；;].*$/, '').replace(/\s+/g, ' ').trim(); }
+function refBtn(it) { return ['hotel', 'spot', 'meal'].indexOf(it.kind) >= 0 ? '<a class="lk" href="#" data-ref="' + it.id + '">' + ic('zin') + '圖片・推薦連結</a>' : ''; }
+// popup for one item: the photo (zoomable), the saved web / blogger links (Taiwanese bloggers first) and ready-made searches
+function itemViewer(it) {
+  var q = cleanQ(it) + (S.d.trip.dest ? ' ' + S.d.trip.dest.split(/[・,，、]/)[0] : ''), L = linksOf(it), web = L.filter(function (x) { return x.k !== 'blog'; }), blog = L.filter(function (x) { return x.k === 'blog'; });
+  var a = function (x) { return '<a href="' + esc(x.u) + '" target="_blank" rel="noopener noreferrer">' + esc(x.t) + (x.by ? '<small>' + esc(x.by) + '</small>' : '<small>' + esc(x.u.replace(/^https:\/\//, '').slice(0, 60)) + '</small>') + '</a>'; };
+  var g = function (u, t, sm) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(t) + '<small>' + esc(sm) + '</small></a>'; };
+  var extra = '<div class="vlinks">' + (web.length || it.url ? '<h3>網路連結</h3>' + (it.url ? a({ t: '行程備註連結', u: it.url }) : '') + web.map(a).join('') : '') +
+    (blog.length ? '<h3>旅遊部落客推薦（台灣優先）</h3>' + blog.map(a).join('') : '') +
+    '<h3>自己再找</h3>' + g('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q), 'Google 圖片搜尋', q) + g('https://www.google.com/search?q=' + encodeURIComponent(q + ' 遊記 心得 site:pixnet.net'), '痞客邦（台灣部落客）遊記', q) + g('https://www.google.com/search?q=' + encodeURIComponent(q + ' 推薦 部落格 台灣'), '台灣部落格推薦', q) + '</div>';
+  var u = imgSrc(it);
+  if (u) { imageViewer(u, it.title, extra); return; }
+  var o = overlay(it.title); o.body.innerHTML = extra;
+}
 
 /* ---------- screens ---------- */
 function render() {
@@ -289,7 +307,7 @@ function listView(app) {
   };
 }
 function tripView(app) {
-  var d = S.d, t = d.trip, tabs = [['plan', 'list', '行程'], ['book', 'plane', '訂位'], ['docs', 'file', '文件'], ['spots', 'map', '景點'], ['cost', 'wallet', '費用'], ['set', 'gear', '設定']];
+  var d = S.d, t = d.trip, tabs = [['plan', 'list', '行程'], ['book', 'plane', '訂位'], ['docs', 'file', '清單'], ['spots', 'map', '景點'], ['cost', 'wallet', '費用'], ['set', 'gear', '設定']];
   setWire = null;                       // only the 設定 tab installs one while it renders
   var body = { plan: planTab, book: bookTab, docs: docsTab, spots: spotsTab, cost: costTab, set: setTab }[S.tab](d);
   app.innerHTML = '<header class="top glass"><button class="ib" id="bk" title="返回" aria-label="返回">' + ic('back') + '</button><h1>' + esc(t.name) + '<small>' + esc(t.dest) + (t.start_date ? '・' + md(t.start_date) + '（' + wd(t.start_date) + '）–' + md(t.end_date) + '（' + wd(t.end_date) + '）' : '') + (d.role === 'viewer' ? '・唯讀' : '') + '</small></h1>' + fsBtn() + '</header>' +
@@ -304,6 +322,8 @@ function tripView(app) {
   Array.prototype.forEach.call(app.querySelectorAll('[data-chk]'), function (b) { b.onclick = function () { var id = b.getAttribute('data-chk'), it = d.items.filter(function (x) { return x.id === id; })[0]; if (!it || !canEdit()) return; api('PATCH', '/api/items/' + id, { status: it.status === 'done' ? 'todo' : 'done' }).then(reload).catch(function (e) { toast(e.message); }); }; });
   Array.prototype.forEach.call(app.querySelectorAll('[data-zoom]'), function (im) { im.onclick = function () { var f = (d.files || []).filter(function (x) { return x.id === im.getAttribute('data-zoom'); })[0]; imageViewer(im.getAttribute('data-zoom'), f ? f.name : ''); }; });
   Array.prototype.forEach.call(app.querySelectorAll('[data-pdf]'), function (a) { a.onclick = function (ev) { ev.preventDefault(); pdfViewer(a.getAttribute('data-pdf'), a.getAttribute('data-name')); }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-zit]'), function (im) { im.onclick = function () { var it = d.items.filter(function (x) { return x.id === im.getAttribute('data-zit'); })[0]; if (it) itemViewer(it); }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-ref]'), function (a) { a.onclick = function (ev) { ev.preventDefault(); var it = d.items.filter(function (x) { return x.id === a.getAttribute('data-ref'); })[0]; if (it) itemViewer(it); }; });
   var up = $('#upl'); if (up) up.onchange = function () {
     var fl = Array.prototype.slice.call(up.files), n = 0; if (!fl.length) return; toast('上傳中…', 60000);
     fl.reduce(function (p, f) { return p.then(function () {
@@ -320,8 +340,11 @@ function tripView(app) {
   Array.prototype.forEach.call(app.querySelectorAll('[data-lm]'), function (sel) { sel.onchange = function () {
     var k = sel.getAttribute('data-lm'), v = sel.value; api('PUT', '/api/trips/' + S.tripId + '/legmode', { key: k, mode: v }).then(function () { d.legmodes = d.legmodes || {}; if (v) d.legmodes[k] = v; else delete d.legmodes[k]; render(); }).catch(function (e) { toast(e.message); });
   }; });
+  var addSug = function (list) { return list.reduce(function (p, x) { return p.then(function () { return api('POST', '/api/trips/' + S.tripId + '/items', { kind: 'todo', status: 'todo', title: x.title, note: x.note }); }); }, Promise.resolve()).then(reload).catch(function (e) { toast(e.message); }); };
+  Array.prototype.forEach.call(app.querySelectorAll('[data-sug]'), function (b) { b.onclick = function () { b.disabled = true; addSug([SUG[Number(b.getAttribute('data-sug'))]]); }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-sugall]'), function (b) { b.onclick = function () { var r = b.getAttribute('data-sugall').split(',').map(Number); b.disabled = true; addSug(SUG.slice(r[0], r[1])); }; });
   var gh = $('[data-gohome]'); if (gh) gh.onclick = function (e) { e.preventDefault(); S.tab = 'set'; render(); window.scrollTo(0, 0); };
-  var rt = $('#route'); if (rt) rt.onclick = function () { api('GET', '/api/trips/' + S.tripId + '/route-link').then(function (r) { window.open(PORTAL3D + '?live=fog&route=' + encodeURIComponent(r.url), '_blank', 'noopener'); }).catch(function (e) { toast(e.message); }); };
+  var rt = $('#route'); if (rt) rt.onclick = function () { api('GET', '/api/trips/' + S.tripId + '/route-link').then(function (r) { window.open(PORTAL3D + '?live=fog&route=' + encodeURIComponent(r.url), '_blank', 'popup=yes,width=1280,height=860'); }).catch(function (e) { toast(e.message); }); };
   var wire = setWire; if (wire) wire(app);
 }
 var setWire = null;
@@ -330,10 +353,12 @@ function itemCard(it, showDate) {
   if (it.phone) links += '<a class="lk" href="tel:' + esc(it.phone.replace(/[^\d+]/g, '')) + '">' + esc(it.phone) + '</a>';
   if (it.url) links += '<a class="lk" href="' + esc(it.url) + '" target="_blank" rel="noopener">連結</a>';
   var when = (showDate && it.date ? md(it.date) + (it.end_date ? '–' + md(it.end_date) : '') + ' ' : '') + (it.time ? it.time + (it.end_time ? '–' + it.end_time : '') : '');
-  return '<div class="card"><div class="row"><div class="b">' + modeIc(it) + '<span class="tag">' + KIND[it.kind] + '</span>' + (it.status ? '<span class="tag ' + it.status + '">' + ST[it.status] + '</span>' : '') + '<b>' + esc(it.title) + '</b>' +
+  links += refBtn(it);
+  var th = thumbOf(it);
+  return '<div class="card"><div class="row">' + (th ? '<div class="lcol">' + th + '</div>' : '') + '<div class="b">' + modeIc(it) + '<span class="tag">' + KIND[it.kind] + '</span>' + (it.status ? '<span class="tag ' + it.status + '">' + ST[it.status] + '</span>' : '') + '<b>' + esc(it.title) + '</b>' +
     (when ? '<div class="sub">' + esc(when) + '</div>' : '') + (it.place && it.place !== it.title ? '<div class="sub">' + esc(it.place) + '</div>' : '') + (it.address ? '<div class="sub">' + esc(it.address) + '</div>' : '') +
     (it.ref ? '<div class="sub">代號：' + esc(it.ref) + '</div>' : '') + (it.cost != null ? '<div class="sub">費用：' + esc(money(it.cost, it.currency)) + '</div>' : '') + (it.note ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
-    (links ? '<div class="links">' + links + '</div>' : '') + '</div>' + thumbOf(it) + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
+    (links ? '<div class="links">' + links + '</div>' : '') + '</div>' + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
 }
 function planTab(d) {
   var t = d.trip, days = [];
@@ -346,7 +371,7 @@ function planTab(d) {
     if (it.kind === 'hotel' && it.end_date) { if (days.indexOf(it.end_date) < 0) days.push(it.end_date); (byDay[it.end_date] = byDay[it.end_date] || []).push({ it: it, out: true }); }
   });
   days.sort();
-  var html = (hasGeo && canEdit() ? '<div style="margin:6px 0 4px"><button class="btn" id="route">' + ic('route') + '在旅遊迷霧地圖看全程路線</button><div class="sub" style="margin-top:4px">用 Portal 的迷霧地圖（需 Portal 登入）：沒走過的路程以虛線標在迷霧裡，走過的地方迷霧解開、虛線消失。</div></div>' : '');
+  var html = '';
   var L = homeLegs(d); LEGS = L ? L.out.concat(L.back) : [];
   if (!S.home && canEdit() && d.items.some(function (i) { return i.lat != null; })) html += '<div class="card"><span class="mico" aria-hidden="true">' + ic('home') + '</span><b>設定「我的家」</b><div class="sub">到「設定」填你家的位置，就會自動補上「家 ↔ 機場 ↔ 第一個／最後一個景點」的交通建議。</div><div class="links"><a class="lk" href="#" data-gohome>前往設定</a></div></div>';
   html += days.map(function (day, idx) {
@@ -354,10 +379,10 @@ function planTab(d) {
     var pre = L ? L.out.map(function (l, i) { return l.date === day ? legCard(l, LEGS.indexOf(l)) : ''; }).join('') : '', post = L ? L.back.map(function (l) { return l.date === day ? legCard(l, LEGS.indexOf(l)) : ''; }).join('') : '';
     return '<div class="day">Day ' + (idx + 1) + '<small>' + md(day) + '（' + wd(day) + '）</small></div>' + pre + (list.length ? list.map(function (e, li) {
       var it = e.it, label = it.kind === 'hotel' ? (e.out ? '退房' : '入住') + '：' : '';
-      return '<div class="card"><div class="row"><div class="t">' + esc(it.time || '') + '</div><div class="b">' + modeIc(it) + '<span class="tag">' + KIND[it.kind] + '</span>' + (it.status ? '<span class="tag ' + it.status + '">' + ST[it.status] + '</span>' : '') + '<b>' + esc(label + it.title) + '</b>' +
+      return '<div class="card"><div class="row"><div class="t' + (!e.out && imgSrc(it) ? ' th' : '') + '">' + esc(it.time || '') + (e.out ? '' : thumbOf(it)) + '</div><div class="b">' + modeIc(it) + '<span class="tag">' + KIND[it.kind] + '</span>' + (it.status ? '<span class="tag ' + it.status + '">' + ST[it.status] + '</span>' : '') + '<b>' + esc(label + it.title) + '</b>' +
         (it.time && it.end_time ? '<div class="sub">至 ' + esc(it.end_time) + '</div>' : '') + (it.note && !e.out ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
-        (['hotel', 'spot', 'meal'].indexOf(it.kind) >= 0 && hasPlace(it) ? '<div class="links">' + mapLinks(it) + (it.phone ? '<a class="lk" href="tel:' + esc(it.phone.replace(/[^\d+]/g, '')) + '">' + esc(it.phone) + '</a>' : '') + '</div>' : '') + '</div>' +
-        thumbOf(it) + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>' +
+        (['hotel', 'spot', 'meal'].indexOf(it.kind) >= 0 && (hasPlace(it) || !e.out) ? '<div class="links">' + mapLinks(it) + (e.out ? '' : refBtn(it)) + (it.phone ? '<a class="lk" href="tel:' + esc(it.phone.replace(/[^\d+]/g, '')) + '">' + esc(it.phone) + '</a>' : '') + '</div>' : '') + '</div>' +
+        (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>' +
         (function () { var nx = list[li + 1]; return nx && it.lat != null && nx.it.lat != null && nx.it.kind !== 'transport' && it.kind !== 'transport' ? connector(d, it, nx.it, day) : ''; })();
     }).join('') : '<div class="sub" style="padding:0 4px 6px">尚無安排</div>') + post;
   }).join('');
@@ -386,10 +411,53 @@ function filesBlock(d) {
   if (!fl.length) h += '<div class="empty">旅行社行程表、機票、訂房確認單的 PDF 或截圖，都可以上傳留存。</div>';
   return h;
 }
+/* ---- suggested checklist items by trip type (v0.7): Japan -> Suica, dive trip -> dive gear.  An item counts as present when an existing doc / todo title matches its keyword. ---- */
+var SUGGEST = [
+  { name: '日本行', test: function (d) { return isJapan(d); }, items: [
+    ['Suica 卡（或手機 Suica／ICOCA）', '搭電車、地鐵、巴士與便利商店付款用的交通 IC 卡；可先儲值，或在手機錢包加入。', /suica|icoca|pasmo|西瓜卡|IC\s*卡/i]] },
+  { name: '潛水行程', test: function (d) { return isDive(d); }, items: [
+    ['潛水證（C-card）與潛水日誌', '證照正本或電子卡、最近的潛水紀錄；部分潛店會要求出示。', /潛水證|C-?card|潛水日誌|證照/i],
+    ['面鏡、呼吸管', '自己的面鏡最合臉，不易進水。', /面鏡|呼吸管/],
+    ['蛙鞋（含蛙襪）', '', /蛙鞋|蛙襪/],
+    ['海灘褲／泳裝', '水上活動、船上與休息時穿。', /海灘褲|泳褲|泳裝|泳衣/],
+    ['水母衣（防曬防刺衣）', '防曬、防水母與珊瑚刮傷，水溫高時可單穿。', /水母衣|防曬衣|防刺衣|rash\s*guard/i],
+    ['防寒背心', '水溫偏低時加在防寒衣內層保暖。', /防寒背心|保暖背心|潛水背心/],
+    ['防寒衣／潛水衣', '依水溫挑厚度；也可到當地租借。', /防寒衣|潛水衣|wetsuit/i],
+    ['BCD 浮力調整背心', '', /BCD|浮力調整|浮力背心/i],
+    ['調節器（含殘壓錶）', '', /調節器|殘壓/],
+    ['潛水電腦錶', '記得充電或換電池。', /電腦錶|潛水錶/],
+    ['配重帶與配重', '多半當地租借，先向潛店確認。', /配重/],
+    ['水中相機與備用電池／記憶卡', '', /水中相機|防水殼|GoPro/i],
+    ['潛水燈', '夜潛與洞穴、沉船必備。', /潛水燈|手電筒/],
+    ['水面浮標（SMB）與哨子', '', /SMB|水面浮標|哨子/i],
+    ['暈船藥、耳塞／耳壓藥', '', /暈船|耳壓|耳塞/],
+    ['珊瑚友善防曬乳', '許多潛點禁止一般防曬乳。', /防曬/],
+    ['裝備袋與快乾毛巾', '', /裝備袋|快乾/]] }
+];
+function isJapan(d) {
+  var t = d.trip, txt = [t.name, t.dest].join(' ');
+  if (/日本|japan|東京|大阪|京都|名古屋|北海道|沖繩|沖縄|福岡|飛驒|高山|札幌|奈良|神戶|廣島/i.test(txt)) return true;
+  var pts = d.items.filter(function (i) { return i.lat != null; });
+  return pts.length >= 2 && pts.filter(function (i) { return i.lat >= 24 && i.lat <= 46 && i.lon >= 122 && i.lon <= 146; }).length * 2 > pts.length;
+}
+var SUG = [];
+function suggestBlock(d) {
+  var have = d.items.filter(function (x) { return x.kind === 'doc' || x.kind === 'todo'; }).map(function (x) { return x.title + ' ' + (x.note || ''); }).join('\n'), h = ''; SUG = [];
+  SUGGEST.forEach(function (g) {
+    if (!g.test(d)) return;
+    var miss = g.items.filter(function (it) { return !it[2].test(have); });
+    if (!miss.length) return;
+    var base = SUG.length; miss.forEach(function (it) { SUG.push({ title: it[0], note: it[1] }); });
+    h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">建議清單・' + esc(g.name) + '</b><div class="sub">還沒在清單裡的項目，按「加入」就會變成待辦。</div>' +
+      miss.map(function (it, k) { return '<div class="row" style="align-items:center;margin-top:10px"><div class="b"><b style="font-size:calc(var(--u)*16px)">' + esc(it[0]) + '</b>' + (it[1] ? '<div class="sub">' + esc(it[1]) + '</div>' : '') + '</div>' + (canEdit() ? '<button class="btn" data-sug="' + (base + k) + '" style="height:calc(var(--u)*38px);padding:0 14px">' + ic('plus') + '加入</button>' : '') + '</div>'; }).join('') +
+      (canEdit() && miss.length > 1 ? '<div style="margin-top:12px"><button class="btn primary" data-sugall="' + base + ',' + (base + miss.length) + '">全部加入（' + miss.length + ' 項）</button></div>' : '') + '</div>';
+  });
+  return h;
+}
 function docsTab(d) {
-  var l = d.items.filter(function (x) { return x.kind === 'doc' || x.kind === 'todo'; });
-  if (!l.length) return '<div class="empty">入境文件、保險、票券與待辦都放這裡。</div>' + filesBlock(d);
-  return l.map(function (it) {
+  var l = d.items.filter(function (x) { return x.kind === 'doc' || x.kind === 'todo'; }), sg = suggestBlock(d);
+  if (!l.length) return sg + '<div class="empty">入境文件、保險、票券、行李與待辦都放這裡。</div>' + filesBlock(d);
+  return sg + l.map(function (it) {
     var done = it.status === 'done';
     return '<div class="card"><div class="row"><button class="chk ' + (done ? 'on' : '') + '" data-chk="' + it.id + '" title="切換完成" aria-label="切換完成">' + (done ? ic('check') : '') + '</button><div class="b"><b' + (done ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + esc(it.title) + '</b>' + (it.ref ? '<div class="sub">代號：' + esc(it.ref) + '</div>' : '') + (it.note ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
       (it.url ? '<div class="links"><a class="lk" href="' + esc(it.url) + '" target="_blank" rel="noopener">開啟連結</a></div>' : '') + '</div>' + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
@@ -419,7 +487,8 @@ function setTab(d) {
     '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="home1">' + ic('pencil') + (S.home ? '修改位置' : '設定位置') + '</button>' + (S.home ? '<button class="btn danger" id="home0">清除</button>' : '') + '</div></div>';
   h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">成員（可用 email 登入）</b>' + d.members.map(function (m) { return '<div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span style="min-width:0;word-break:break-all">' + esc(m.email) + '<span class="tag" style="margin-left:6px">' + (m.role === 'owner' ? '擁有者' : m.role === 'editor' ? '可編輯' : '唯讀') + '</span></span>' + (own && m.role !== 'owner' ? '<button class="ib" data-rm="' + esc(m.email) + '" title="移除" aria-label="移除">' + ic('x') + '</button>' : '') + '</div>'; }).join('') +
     (own ? '<div style="margin-top:12px"><button class="btn" id="addm">' + ic('plus') + '邀請家人</button></div>' : '') + '</div>';
-  h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">匯入／匯出</b><div class="sub">匯出的 JSON 可備份，或在別的旅程匯入。旅遊手冊會開新視窗，可列印或存成 PDF。</div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exp">匯出 JSON</button><button class="btn" id="booklet">' + ic('file') + '匯出旅遊手冊</button>' + (canEdit() ? '<button class="btn" id="imp2">匯入到這趟旅程</button><button class="btn" id="geo">' + ic('map') + '補齊座標</button>' : '') + '</div></div>';
+  if (canEdit() && d.items.some(function (i) { return i.lat != null; })) h += '<div class="card"><span class="mico" aria-hidden="true">' + ic('route') + '</span><b style="font-size:calc(var(--u)*18px);font-weight:800">旅遊迷霧路線</b><div class="sub">用 Portal 的迷霧地圖（需 Portal 登入）看全程路線：沒走過的路程以虛線標在迷霧裡，走過的地方迷霧解開、虛線消失。會在新的瀏覽器視窗開啟。</div><div style="margin-top:10px"><button class="btn" id="route">' + ic('route') + '開啟迷霧地圖</button></div></div>';
+  h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">匯入／匯出</b><div class="sub">匯出的 JSON 可備份，或在別的旅程匯入。旅遊手冊會開新視窗，可列印或存成 PDF。</div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exp">匯出 JSON</button><button class="btn" id="booklet">' + ic('file') + '匯出旅遊手冊</button>' + (canEdit() ? '<button class="btn" id="imp2">匯入到這趟旅程</button><button class="btn" id="geo">' + ic('map') + '補齊座標</button>' + '<button class="btn" id="media">' + ic('zin') + '補代表照片</button>' : '') + '</div></div>';
   h += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="lo2">' + ic('out') + '登出</button>' + (own ? '<button class="btn danger" id="del">' + ic('trash') + '刪除旅程</button>' : '') + '</div>';
   setWire = function (app) {
     var q = function (s) { return app.querySelector(s); }, id = S.tripId;
@@ -435,9 +504,10 @@ function setTab(d) {
     q('#exp').onclick = function () { api('GET', '/api/trips/' + id + '/export').then(function (j) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })); a.download = (t.name || 'trip').replace(/[^\w一-鿿-]+/g, '_') + '.json'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }).catch(function (e) { toast(e.message); }); };
     if (q('#imp2')) q('#imp2').onclick = function () { importForm(id); };
     if (q('#geo')) q('#geo').onclick = fillCoords;
+    if (q('#media')) q('#media').onclick = fillMedia;
     q('#booklet').onclick = exportBooklet;
     q('#lo2').onclick = function () { api('POST', '/api/auth/logout').then(function () { S.me = null; S.tripId = null; S.d = null; S.trips = null; render(); }); };
-    if (q('#del')) q('#del').onclick = function () { if (confirm('刪除整趟旅程「' + t.name + '」？所有行程、文件、檔案與費用都會消失，無法復原。') && confirm('再確認一次：真的要刪除嗎？')) api('DELETE', '/api/trips/' + id).then(function () { S.tripId = null; S.d = null; loadTrips(); }).catch(function (e) { toast(e.message); }); };
+    if (q('#del')) q('#del').onclick = function () { if (confirm('刪除整趟旅程「' + t.name + '」？所有行程、清單、檔案與費用都會消失，無法復原。') && confirm('再確認一次：真的要刪除嗎？')) api('DELETE', '/api/trips/' + id).then(function () { S.tripId = null; S.d = null; loadTrips(); }).catch(function (e) { toast(e.message); }); };
   };
   return h;
 }
@@ -452,10 +522,10 @@ function overlay(title, extra) {
   document.addEventListener('keydown', k); el.querySelector('[data-x]').onclick = close;
   return { el: el, body: el.querySelector('.vb'), close: close };
 }
-function imageViewer(id, name) {      // v0.5.1: separate zoom-in / zoom-out buttons (Tyler), tap the picture to zoom in, steps of 0.5 between 1x and 4x
+function imageViewer(idOrSrc, name, extra) {      // v0.5.1: separate zoom-in / zoom-out buttons (Tyler), tap the picture to zoom in, steps of 0.5 between 1x and 4x
   var o = overlay(name || '圖片', '<button class="ib" data-zo title="縮小" aria-label="縮小">' + ic('zout') + '</button><button class="ib" data-zi title="放大" aria-label="放大">' + ic('zin') + '</button>'), z = 1;
-  o.body.innerHTML = '<img class="big" alt="' + esc(name) + '" src="/api/files/' + id + '">';
-  var im = o.body.querySelector('img'), zi = o.el.querySelector('[data-zi]'), zo = o.el.querySelector('[data-zo]');
+  o.body.innerHTML = '<img class="big" referrerpolicy="no-referrer" alt="' + esc(name) + '" src="' + esc(/^(https?:)?\//.test(idOrSrc) ? idOrSrc : '/api/files/' + idOrSrc) + '">' + (extra || '');
+  var im = o.body.querySelector('img.big'), zi = o.el.querySelector('[data-zi]'), zo = o.el.querySelector('[data-zo]');
   var apply = function () { im.style.maxWidth = z === 1 ? '100%' : 'none'; im.style.width = z === 1 ? '' : (z * 100) + '%'; zo.disabled = z <= 1; zi.disabled = z >= 4; zo.style.opacity = z <= 1 ? .35 : 1; zi.style.opacity = z >= 4 ? .35 : 1; };
   zi.onclick = function () { z = Math.min(4, z + 0.5); apply(); }; zo.onclick = function () { z = Math.max(1, z - 0.5); apply(); };
   im.onclick = function () { z = z >= 4 ? 1 : z + 0.5; apply(); };
@@ -518,6 +588,35 @@ function fillCoords() {
   };
 }
 
+/* ---------- v0.9: 補代表照片（維基百科自由授權照片＋該條目連結）。部落客連結要另外找，作法見 scripts/ENRICH-MEDIA.md ---------- */
+function fillMedia() {
+  var d = S.d, todo = d.items.filter(function (i) { return !i.image_id && !i.image_url && ['hotel', 'spot', 'meal'].indexOf(i.kind) >= 0; }).slice(0, 30);
+  if (!todo.length) { toast('每個項目都已經有圖片了'); return; }
+  var el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = '<div class="sheet glass glass2" role="dialog" aria-label="補代表照片"><div class="hd"><span>補代表照片</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="sub" id="mst">準備中…</div><div id="mrows" style="display:grid;gap:8px;margin-top:8px"></div><div class="err"></div><div class="actions"><button class="btn primary" id="mok" disabled>儲存勾選的</button><button class="btn" data-x>關閉</button></div></div>';
+  document.body.appendChild(el);
+  var alive = true, close = function () { alive = false; el.remove(); }, rows = [], sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  Array.prototype.forEach.call(el.querySelectorAll('[data-x]'), function (b) { b.onclick = close; });
+  (function run(i) {
+    if (!alive) return;
+    if (i >= todo.length) { $('#mst', el).textContent = rows.length ? '找到 ' + rows.length + ' 張。請確認照片合適，再按「儲存勾選的」。找不到的項目可在編輯裡貼圖片網址。' : '維基百科沒有找到合適的照片。可在項目編輯裡貼圖片網址。'; $('#mok', el).disabled = !rows.length; return; }
+    var it = todo[i]; $('#mst', el).textContent = '查詢中… ' + (i + 1) + ' / ' + todo.length + '：' + it.title;
+    api('GET', '/api/place-media?q=' + encodeURIComponent(cleanQ(it))).then(function (r) {
+      if (!alive || !r.image) return;
+      var n = rows.length; rows.push({ it: it, r: r });
+      var div = document.createElement('div'); div.className = 'card'; div.style.margin = 0;
+      div.innerHTML = '<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-mc="' + n + '" checked style="width:22px;min-height:22px;flex:none"><img class="thumb" referrerpolicy="no-referrer" src="' + esc(r.image) + '" alt="" style="margin:0"><span><b>' + esc(it.title) + '</b><div class="sub">維基百科：' + esc(r.title) + '</div></span></label>';
+      $('#mrows', el).appendChild(div);
+    }).catch(function () {}).then(function () { return sleep(300); }).then(function () { run(i + 1); });
+  })(0);
+  $('#mok', el).onclick = function () {
+    var b = this, picks = rows.filter(function (r, n) { var c = el.querySelector('[data-mc="' + n + '"]'); return c && c.checked; }); if (!picks.length) { close(); return; } b.disabled = true;
+    picks.reduce(function (p, x) {
+      return p.then(function () { var L = linksOf(x.it); if (x.r.page) L.push({ t: '維基百科：' + x.r.title, u: x.r.page, k: 'web', by: 'Wikipedia' }); return api('PATCH', '/api/items/' + x.it.id, { image_url: x.r.image, links: L }); });
+    }, Promise.resolve()).then(function () { close(); toast('已補上 ' + picks.length + ' 張照片'); return reload(); }).catch(function (e) { $('.err', el).textContent = e.message; b.disabled = false; });
+  };
+}
+
 /* ---------- 旅遊手冊 (v0.6): a printable page built from this trip's data, opened in a new window (print / save as PDF) ---------- */
 function exportBooklet() {
   var d = S.d, t = d.trip, fx = {}; try { fx = JSON.parse(t.fx || '{}'); } catch (e) {}
@@ -548,7 +647,7 @@ function exportBooklet() {
     html += '<h2>Day ' + (i + 1) + '<small>' + esc(md(day) + '（' + wd(day) + '）') + '</small></h2>' + (list.length ? list.map(row).join('') : '<div class="s">尚無安排</div>');
   });
   if (undated.length) html += '<h2>未排日期</h2>' + undated.map(row).join('');
-  if (docs.length) html += '<h2>文件與待辦</h2><ul>' + docs.map(function (i) { return '<li>' + (i.status === 'done' ? '☑ ' : '☐ ') + esc(i.title) + (i.ref ? '（' + esc(i.ref) + '）' : '') + (i.note ? '<div class="s">' + esc(i.note) + '</div>' : '') + '</li>'; }).join('') + '</ul>';
+  if (docs.length) html += '<h2>清單</h2><ul>' + docs.map(function (i) { return '<li>' + (i.status === 'done' ? '☑ ' : '☐ ') + esc(i.title) + (i.ref ? '（' + esc(i.ref) + '）' : '') + (i.note ? '<div class="s">' + esc(i.note) + '</div>' : '') + '</li>'; }).join('') + '</ul>';
   if (d.expenses.length) html += '<h2>費用</h2><ul>' + Object.keys(sums).map(function (c) { return '<li>' + esc(c) + ' 小計：' + esc(money(sums[c])) + '</li>'; }).join('') + '</ul>';
   if (t.note) html += '<h2>備註</h2><div class="s">' + esc(t.note) + '</div>';
   html += '</div></body></html>';
@@ -603,12 +702,13 @@ function itemForm(it) {
   var isNew = !it.id, kinds = 'select:' + Object.keys(KIND).map(function (k) { return k + '=' + KIND[k]; }).join('|');
   var imgs = (S.d.files || []).filter(function (f) { return f.mime.indexOf('image/') === 0 && f.mime !== 'image/heic'; });
   var sel = 'select:=（無）' + imgs.map(function (f) { return '|' + f.id + '=' + f.name.replace(/[|=]/g, ' '); }).join('');
-  var v0 = Object.assign({}, it, { geo: it.lat != null ? it.lat + ', ' + it.lon : '' });
+  var v0 = Object.assign({}, it, { geo: it.lat != null ? it.lat + ', ' + it.lon : '', links_txt: linksOf(it).map(function (x) { return x.t + ' | ' + x.u + ' | ' + (x.k === 'blog' ? 'blog' : 'web'); }).join('\n') });
   form(isNew ? '新增項目' : '編輯項目', [['kind', '類別', kinds], ['status', '狀態', 'select:=無|todo=待辦|booked=已訂|done=已完成'], ['title', '標題', 'text', 'w'], ['date', '日期（住宿＝入住）', 'date'], ['time', '時間', 'time'], ['end_date', '結束日（住宿＝退房）', 'date'], ['end_time', '結束時間', 'time'],
     ['place', '地點名稱', 'text', 'w'], ['address', '地址', 'text', 'w'], ['geo', '座標（緯度, 經度；用於立體地圖與迷霧路線）', 'text', 'w'], ['phone', '電話', 'tel'], ['ref', '訂位代號／航班', 'text'], ['url', '連結（https://）', 'url', 'w'], ['cost', '費用', 'number'], ['currency', '幣別', 'text'],
-    ['mode', '交通工具（機票／交通項目用；空白＝依標題判斷，預設 Uber）', 'select:=自動判斷|' + MODEOPT, 'w'], ['image_id', '縮圖（先在「文件」上傳圖片）', sel, 'w'], ['note', '備註', 'textarea', 'w']], v0,
+    ['mode', '交通工具（機票／交通項目用；空白＝依標題判斷，預設 Uber）', 'select:=自動判斷|' + MODEOPT, 'w'], ['image_id', '縮圖（先在「清單」上傳圖片）', sel, 'w'], ['image_url', '或外部圖片網址（https://）', 'url', 'w'], ['links_txt', '推薦連結（每行一個：標題 | https://網址 | blog 或 web）', 'textarea', 'w'], ['note', '備註', 'textarea', 'w']], v0,
     function (v) {
-      v.cost = v.cost === '' ? null : v.cost; v.mode = v.mode || null; v.image_id = v.image_id || null;
+      v.cost = v.cost === '' ? null : v.cost; v.mode = v.mode || null; v.image_url = v.image_url || null;
+      v.links = String(v.links_txt || '').split('\n').map(function (l) { var p = l.split('|').map(function (z) { return z.trim(); }); return p[1] ? { t: p[0], u: p[1], k: /blog/i.test(p[2] || '') ? 'blog' : 'web' } : null; }).filter(Boolean); delete v.links_txt; v.image_id = v.image_id || null;
       var m = String(v.geo || '').match(/(-?\d+(?:\.\d+)?)\s*[, ，]\s*(-?\d+(?:\.\d+)?)/); v.lat = m ? m[1] : null; v.lon = m ? m[2] : null; delete v.geo;
       return (isNew ? api('POST', '/api/trips/' + S.tripId + '/items', v) : api('PATCH', '/api/items/' + it.id, v)).then(reload);
     }, isNew ? null : function () { return api('DELETE', '/api/items/' + it.id); });
