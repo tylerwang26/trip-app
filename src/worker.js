@@ -1,0 +1,326 @@
+// trip-app worker v0.1 2026-12-15 (Tyler: 移植旅遊管理 app —— 匯入行程、機票／入境文件／旅館／景點／交通／費用，家人用 email 登入與編輯).
+// One Cloudflare Worker: serves the single-page app (src/app.html) and a small JSON API on D1.
+//   Login   POST /api/auth/start {email}  -> 6-digit code by Resend (only for e-mails that belong to a trip, or the ADMIN_EMAILS)
+//           POST /api/auth/verify {email, code} -> cookie tp_s (HttpOnly, 30 days; D1 keeps only its SHA-256)
+//   Trips   GET/POST /api/trips, GET/PATCH/DELETE /api/trips/:id, GET /api/trips/:id/export, POST /api/trips/:id/import, POST /api/import
+//   Route   GET /api/trips/:id/route-link (editor) -> a tokenised URL;  GET /api/route/:token (public, places + coordinates only) feeds Portal 旅遊迷霧
+//   Files   POST /api/trips/:id/files?name=x.pdf (raw body, 25 MB, R2)  ·  GET/DELETE /api/files/:id
+//   Rows    POST /api/trips/:id/items|expenses, PATCH/DELETE /api/items/:id, /api/expenses/:id
+//   People  POST /api/trips/:id/members {email, role}, DELETE /api/trips/:id/members/:email   (owner only)
+// Roles: owner (everything) / editor (rows + trip details) / viewer (read).  Secrets: RESEND_API_KEY.  Vars: MAIL_FROM, ADMIN_EMAILS (may create the first trip).
+import APP_HTML from './app.html';
+
+const DAY = 86400e3, SESSION_MS = 30 * DAY, CODE_MS = 10 * 60e3;
+const MAX_FILE = 25 * 1024 * 1024;
+const FILE_TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', txt: 'text/plain' };
+const KINDS = ['flight', 'hotel', 'transport', 'doc', 'spot', 'meal', 'event', 'todo'];
+const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+const sha = async (s) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, '0')).join('');
+const okEmail = (e) => typeof e === 'string' && e.length <= 120 && /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i.test(e);
+const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...h } });
+const bad = (m, s = 400) => json({ ok: false, error: m }, s);
+const cookieOf = (req, name) => { const m = (req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : null; };
+const setCookie = (v, maxAge) => `tp_s=${v}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+const str = (v, max) => (v == null ? '' : String(v)).slice(0, max);
+const dateOrNull = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+const timeOrNull = (v) => (typeof v === 'string' && /^\d{2}:\d{2}$/.test(v) ? v : null);
+const num = (v) => (v === '' || v == null || !isFinite(Number(v)) ? null : Number(v));
+
+async function rate(env, k, slot, limit) {
+  const r = await env.DB.prepare('INSERT INTO auth_rate (k, slot, n) VALUES (?, ?, 1) ON CONFLICT(k, slot) DO UPDATE SET n = n + 1 RETURNING n').bind(k, slot).first();
+  return Number(r?.n || 0) <= limit;
+}
+async function sessionUser(req, env) {
+  const t = cookieOf(req, 'tp_s'); if (!t || !/^[a-f0-9]{64}$/.test(t)) return null;
+  const r = await env.DB.prepare('SELECT email, expires FROM sessions WHERE id = ?').bind(await sha(t)).first().catch(() => null);
+  return r && r.expires > Date.now() ? String(r.email) : null;
+}
+const admins = (env) => String(env.ADMIN_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+async function mayLogin(env, email) {
+  if (admins(env).includes(email)) return true;
+  return !!(await env.DB.prepare('SELECT 1 AS x FROM trip_members WHERE email = ? LIMIT 1').bind(email).first());
+}
+async function roleOf(env, tripId, email) {
+  const r = await env.DB.prepare('SELECT role FROM trip_members WHERE trip_id = ? AND email = ?').bind(tripId, email).first();
+  return r ? r.role : null;
+}
+const MODES = ['foot', 'uber', 'metro', 'train', 'bus', 'car', 'ship', 'plane'];
+const canEdit = (role) => role === 'owner' || role === 'editor';
+
+// ---- row cleaners: whitelist + length caps, so a bad client cannot store anything odd ----
+function cleanItem(b, partial = false) {
+  const o = {};
+  const put = (k, v) => { if (!partial || b[k] !== undefined) o[k] = v; };
+  put('kind', KINDS.includes(b.kind) ? b.kind : 'event');
+  put('date', dateOrNull(b.date)); put('time', timeOrNull(b.time)); put('end_date', dateOrNull(b.end_date)); put('end_time', timeOrNull(b.end_time));
+  put('title', str(b.title, 120).trim());
+  for (const [k, n] of [['place', 120], ['address', 200], ['phone', 60], ['url', 400], ['ref', 80], ['note', 2000]]) put(k, str(b[k], n));
+  put('status', ['', 'todo', 'booked', 'done'].includes(b.status) ? b.status : '');
+  put('cost', num(b.cost)); put('currency', str(b.currency, 6).toUpperCase());
+  const lat = num(b.lat), lon = num(b.lon);
+  put('lat', lat != null && Math.abs(lat) <= 90 && lon != null && Math.abs(lon) <= 180 ? lat : null); put('lon', lat != null && Math.abs(lat) <= 90 && lon != null && Math.abs(lon) <= 180 ? lon : null);
+  put('mode', MODES.includes(b.mode) ? b.mode : null);
+  put('image_id', typeof b.image_id === 'string' && /^[a-f0-9]{16}$/.test(b.image_id) ? b.image_id : null);
+  if (o.url && !/^https?:\/\//i.test(o.url)) o.url = '';          // links only http(s): no javascript: URLs
+  return o;
+}
+function cleanExpense(b, partial = false) {
+  const o = {}; const put = (k, v) => { if (!partial || b[k] !== undefined) o[k] = v; };
+  put('date', dateOrNull(b.date)); put('category', str(b.category, 20) || '其他'); put('title', str(b.title, 120).trim());
+  put('amount', num(b.amount)); put('currency', str(b.currency, 6).toUpperCase()); put('paid_by', str(b.paid_by, 40)); put('note', str(b.note, 500));
+  return o;
+}
+function cleanTrip(b, partial = false) {
+  const o = {}; const put = (k, v) => { if (!partial || b[k] !== undefined) o[k] = v; };
+  put('name', str(b.name, 80).trim()); put('dest', str(b.dest, 80)); put('start_date', dateOrNull(b.start_date)); put('end_date', dateOrNull(b.end_date));
+  put('currency', str(b.currency, 6).toUpperCase() || 'TWD'); put('note', str(b.note, 4000));
+  put('travelers', Math.max(1, Math.min(50, Math.round(num(b.travelers) || 1))));
+  if (!partial || b.fx !== undefined) {
+    let fx = b.fx; if (typeof fx === 'string') { try { fx = JSON.parse(fx); } catch { fx = {}; } }
+    const clean = {}; for (const [k, v] of Object.entries(fx && typeof fx === 'object' ? fx : {})) if (/^[A-Z]{3}$/.test(k) && num(v) > 0) clean[k] = num(v);
+    o.fx = JSON.stringify(clean);
+  }
+  return o;
+}
+
+async function insertItem(env, tripId, o, who, now) {
+  const id = hex(8);
+  await env.DB.prepare('INSERT INTO items (id, trip_id, kind, date, time, end_date, end_time, title, place, address, phone, url, ref, status, note, cost, currency, lat, lon, image_id, mode, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, tripId, o.kind, o.date, o.time, o.end_date, o.end_time, o.title, o.place, o.address, o.phone, o.url, o.ref, o.status, o.note, o.cost, o.currency, o.lat, o.lon, o.image_id, o.mode, who, now).run();
+  return id;
+}
+async function insertExpense(env, tripId, o, who, now) {
+  const id = hex(8);
+  await env.DB.prepare('INSERT INTO expenses (id, trip_id, date, category, title, amount, currency, paid_by, note, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, tripId, o.date, o.category, o.title, o.amount, o.currency, o.paid_by, o.note, who, now).run();
+  return id;
+}
+async function createTrip(env, who, pkg) {
+  const t = cleanTrip(pkg.trip || pkg); if (!t.name) throw new Error('請填旅程名稱');
+  const id = hex(8), now = Date.now();
+  await env.DB.prepare('INSERT INTO trips (id, name, dest, start_date, end_date, currency, fx, travelers, note, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, t.name, t.dest, t.start_date, t.end_date, t.currency, t.fx, t.travelers, t.note, who, now).run();
+  await env.DB.prepare("INSERT INTO trip_members (trip_id, email, role, added_at) VALUES (?, ?, 'owner', ?)").bind(id, who, now).run();
+  return id;
+}
+async function importRows(env, tripId, pkg, who) {
+  const now = Date.now(); let ni = 0, ne = 0;
+  for (const it of (Array.isArray(pkg.items) ? pkg.items : []).slice(0, 500)) { const o = cleanItem(it); if (!o.title) continue; o.image_id = null; await insertItem(env, tripId, o, who, now); ni++; }
+  for (const ex of (Array.isArray(pkg.expenses) ? pkg.expenses : []).slice(0, 500)) { const o = cleanExpense(ex); if (!o.title || o.amount == null || !o.currency) continue; await insertExpense(env, tripId, o, who, now); ne++; }
+  for (const m of (Array.isArray(pkg.members) ? pkg.members : []).slice(0, 20)) {
+    const e = String(m.email || '').trim().toLowerCase(); if (!okEmail(e)) continue;
+    await env.DB.prepare('INSERT OR IGNORE INTO trip_members (trip_id, email, role, added_at) VALUES (?,?,?,?)').bind(tripId, e, ['editor', 'viewer'].includes(m.role) ? m.role : 'editor', now).run();
+  }
+  return { items: ni, expenses: ne };
+}
+
+async function route(req, env) {
+  const url = new URL(req.url), p = url.pathname, m = req.method;
+  if (!p.startsWith('/api/')) {
+    if (p === '/' || p === '/index.html') return new Response(APP_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } });
+    if ((p.startsWith('/icons/') || p === '/favicon.ico') && env.ASSETS) return env.ASSETS.fetch(p === '/favicon.ico' ? new Request(new URL('/icons/favicon.ico', req.url), req) : req);      // v0.3.1: PWA icons + manifest (public/icons)
+    if (p.startsWith('/pdfjs/') && env.ASSETS) return env.ASSETS.fetch(req);
+    return new Response('Not found', { status: 404 });
+  }
+  // CSRF guard: a state-changing request must come from this site (SameSite=Lax cookie plus an Origin check)
+  if (m !== 'GET' && m !== 'HEAD') { const o = req.headers.get('origin'); if (o && o !== url.origin) return bad('forbidden', 403); }
+
+  // ---- login ----
+  if (p === '/api/auth/start' && m === 'POST') {
+    if (!env.RESEND_API_KEY) return bad('尚未設定寄信金鑰（RESEND_API_KEY）', 503);
+    const b = await req.json().catch(() => ({})), email = String(b.email || '').trim().toLowerCase();
+    if (!okEmail(email)) return bad('請輸入正確的 email');
+    const ip = req.headers.get('cf-connecting-ip') || 'x', hour = new Date().toISOString().slice(0, 13), day = hour.slice(0, 10);
+    if (!(await rate(env, 'ip:' + ip, hour, 10)) || !(await rate(env, 'to:' + email, hour, 5)) || !(await rate(env, 'all', day, 90))) return bad('寄送次數太多，請稍後再試', 429);
+    if (await mayLogin(env, email)) {                // same answer either way, so the form cannot be used to find out who is a member
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+      await env.DB.prepare('INSERT INTO login_codes (email, hash, expires, tries) VALUES (?, ?, ?, 0) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, expires = excluded.expires, tries = 0').bind(email, await sha(email + ':' + code), Date.now() + CODE_MS).run();
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: env.MAIL_FROM || 'Trip <noreply@example.com>', to: [email], subject: '旅遊管理登入驗證碼 ' + code,
+          text: '你的旅遊管理登入驗證碼是 ' + code + '，10 分鐘內有效。\n如果不是你本人要登入，請忽略這封信。' }) });
+      if (!r.ok) { console.log('Resend failed: HTTP ' + r.status); return bad('驗證信寄不出去，請稍後再試', 502); }
+    }
+    return json({ ok: true });
+  }
+  if (p === '/api/auth/verify' && m === 'POST') {
+    const b = await req.json().catch(() => ({})), email = String(b.email || '').trim().toLowerCase(), code = String(b.code || '').replace(/\D/g, '');
+    if (!okEmail(email) || code.length !== 6) return bad('請輸入 6 位數驗證碼');
+    const r = await env.DB.prepare('SELECT hash, expires, tries FROM login_codes WHERE email = ?').bind(email).first();
+    if (!r || r.expires < Date.now() || r.tries >= 5) return bad('驗證碼已過期或試太多次，請重新寄一次');
+    if (r.hash !== await sha(email + ':' + code)) { await env.DB.prepare('UPDATE login_codes SET tries = tries + 1 WHERE email = ?').bind(email).run(); return bad('驗證碼不對'); }
+    await env.DB.prepare('DELETE FROM login_codes WHERE email = ?').bind(email).run();
+    const t = hex(32), now = Date.now();
+    await env.DB.prepare('INSERT INTO sessions (id, email, created, expires, ua) VALUES (?,?,?,?,?)').bind(await sha(t), email, now, now + SESSION_MS, (req.headers.get('user-agent') || '').slice(0, 200)).run();
+    env.DB.prepare('DELETE FROM sessions WHERE expires < ?').bind(now).run().catch(() => {});
+    return json({ ok: true }, 200, { 'set-cookie': setCookie(t, SESSION_MS / 1000) });
+  }
+  if (p === '/api/auth/logout' && m === 'POST') {
+    const t = cookieOf(req, 'tp_s'); if (t && /^[a-f0-9]{64}$/.test(t)) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha(t)).run().catch(() => {});
+    return json({ ok: true }, 200, { 'set-cookie': setCookie('', 0) });
+  }
+
+  // Read-only route for Portal 旅遊迷霧: places + coordinates only (no notes, phones or bookings), fetched with an unguessable token
+  let rm;
+  if (m === 'GET' && (rm = p.match(/^\/api\/route\/([a-f0-9]{32})$/))) {
+    const t = await env.DB.prepare('SELECT id, name FROM trips WHERE route_token = ?').bind(rm[1]).first();
+    if (!t) return bad('not found', 404);
+    const r = await env.DB.prepare("SELECT title, kind, date, time, lat, lon FROM items WHERE trip_id = ? AND lat IS NOT NULL AND kind IN ('spot','hotel','event','meal','flight') ORDER BY date, COALESCE(time, CASE kind WHEN 'hotel' THEN '20:00' WHEN 'flight' THEN '13:00' ELSE '12:00' END), rowid").bind(t.id).all();
+    return json({ ok: true, name: t.name, points: r.results }, 200, { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=60' });
+  }
+  const me = await sessionUser(req, env);
+  if (p === '/api/me') return me ? json({ ok: true, email: me }) : bad('login', 401);
+  if (!me) return bad('login', 401);
+
+  // ---- my home (v0.4): one saved place per user, used to plan home <-> first/last stop transport ----
+  if (p === '/api/me/home' && m === 'GET') {
+    const h = await env.DB.prepare('SELECT label, lat, lon FROM user_home WHERE email = ?').bind(me).first();
+    return json({ ok: true, home: h || null });
+  }
+  if (p === '/api/me/home' && (m === 'PUT' || m === 'DELETE')) {
+    if (m === 'DELETE') { await env.DB.prepare('DELETE FROM user_home WHERE email = ?').bind(me).run(); return json({ ok: true }); }
+    const b = await req.json().catch(() => ({})), lat = Number(b.lat), lon = Number(b.lon);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return bad('座標不正確');
+    await env.DB.prepare('INSERT INTO user_home (email, label, lat, lon, updated_at) VALUES (?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET label=excluded.label, lat=excluded.lat, lon=excluded.lon, updated_at=excluded.updated_at')
+      .bind(me, String(b.label || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200), lat, lon, Date.now()).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/geocode' && m === 'GET') {                // address -> coordinates (Nominatim, only the typed text is sent; logged-in users only)
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 200); if (q.length < 2) return bad('請輸入地址');
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=zh-TW&q=' + encodeURIComponent(q), { headers: { 'user-agent': 'trip-app-geocoder/1.0', accept: 'application/json' } }).catch(() => null);
+    if (!r || !r.ok) return bad('地址查詢暫時不能用，請改填座標', 502);
+    const j = await r.json().catch(() => []);
+    return json({ ok: true, results: (Array.isArray(j) ? j : []).slice(0, 5).map((x) => ({ label: String(x.display_name || '').slice(0, 200), lat: Number(x.lat), lon: Number(x.lon) })).filter((x) => isFinite(x.lat) && isFinite(x.lon)) });
+  }
+
+  // ---- trips ----
+  if (p === '/api/trips' && m === 'GET') {
+    const r = await env.DB.prepare('SELECT t.id, t.name, t.dest, t.start_date, t.end_date, t.travelers, tm.role FROM trips t JOIN trip_members tm ON tm.trip_id = t.id WHERE tm.email = ? ORDER BY t.start_date DESC').bind(me).all();
+    return json({ ok: true, trips: r.results });
+  }
+  if (p === '/api/trips' && m === 'POST') {
+    if (!admins(env).includes(me) && !(await mayLogin(env, me))) return bad('forbidden', 403);
+    const b = await req.json().catch(() => ({}));
+    try { return json({ ok: true, id: await createTrip(env, me, b) }); } catch (e) { return bad(e.message); }
+  }
+  if (p === '/api/import' && m === 'POST') {                  // a whole trip package -> a NEW trip owned by me
+    const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return bad('不是有效的 JSON');
+    try { const id = await createTrip(env, me, b); const n = await importRows(env, id, b, me); return json({ ok: true, id, ...n }); } catch (e) { return bad(e.message); }
+  }
+  let mm;
+  if ((mm = p.match(/^\/api\/trips\/([a-f0-9]{16})(?:\/(.*))?$/))) {
+    const tid = mm[1], sub = mm[2] || '', role = await roleOf(env, tid, me);
+    if (!role) return bad('not found', 404);
+    if (sub === '' && m === 'GET') {
+      const [t, items, exps, mem, files, lm] = await Promise.all([
+        env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(tid).first(),
+        env.DB.prepare('SELECT * FROM items WHERE trip_id = ? ORDER BY date, time, title').bind(tid).all(),
+        env.DB.prepare('SELECT * FROM expenses WHERE trip_id = ? ORDER BY date, updated_at').bind(tid).all(),
+        env.DB.prepare('SELECT email, role FROM trip_members WHERE trip_id = ? ORDER BY added_at').bind(tid).all(),
+        env.DB.prepare('SELECT id, name, mime, size, note, created_by, created_at FROM files WHERE trip_id = ? ORDER BY created_at, name').bind(tid).all(),
+        env.DB.prepare('SELECT leg_key, mode FROM leg_modes WHERE trip_id = ?').bind(tid).all()]);
+      if (t) delete t.route_token;
+      return json({ ok: true, role, me, trip: t, items: items.results, expenses: exps.results, members: mem.results, files: files.results, legmodes: Object.fromEntries(lm.results.map((x) => [x.leg_key, x.mode])) });
+    }
+    if (sub === '' && m === 'PATCH') {
+      if (!canEdit(role)) return bad('forbidden', 403);
+      const o = cleanTrip(await req.json().catch(() => ({})), true); if (o.name === '') return bad('旅程名稱不能空白');
+      const ks = Object.keys(o); if (!ks.length) return json({ ok: true });
+      await env.DB.prepare(`UPDATE trips SET ${ks.map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...ks.map((k) => o[k]), tid).run();
+      return json({ ok: true });
+    }
+    if (sub === '' && m === 'DELETE') {
+      if (role !== 'owner') return bad('forbidden', 403);
+      await env.DB.batch([env.DB.prepare('DELETE FROM items WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM expenses WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM files WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM leg_modes WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM trip_members WHERE trip_id = ?').bind(tid), env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(tid)]);
+      if (env.FILES) { const l = await env.FILES.list({ prefix: 'trips/' + tid + '/' }); if (l.objects.length) await env.FILES.delete(l.objects.map((x) => x.key)); }
+      return json({ ok: true });
+    }
+    if (sub === 'export' && m === 'GET') {
+      const [t, items, exps] = await Promise.all([env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(tid).first(), env.DB.prepare('SELECT * FROM items WHERE trip_id = ? ORDER BY date, time').bind(tid).all(), env.DB.prepare('SELECT * FROM expenses WHERE trip_id = ? ORDER BY date').bind(tid).all()]);
+      const strip = (r) => { const { id, trip_id, updated_by, updated_at, ...rest } = r; return rest; };
+      return json({ trip: { name: t.name, dest: t.dest, start_date: t.start_date, end_date: t.end_date, currency: t.currency, fx: JSON.parse(t.fx || '{}'), travelers: t.travelers, note: t.note }, items: items.results.map(strip), expenses: exps.results.map(strip) });
+    }
+    if (sub === 'import' && m === 'POST') {
+      if (!canEdit(role)) return bad('forbidden', 403);
+      const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return bad('不是有效的 JSON');
+      return json({ ok: true, ...(await importRows(env, tid, { items: b.items, expenses: b.expenses }, me)) });
+    }
+    if ((sub === 'items' || sub === 'expenses') && m === 'POST') {
+      if (!canEdit(role)) return bad('forbidden', 403);
+      const b = await req.json().catch(() => ({})), now = Date.now();
+      if (sub === 'items') { const o = cleanItem(b); if (!o.title) return bad('請填標題'); return json({ ok: true, id: await insertItem(env, tid, o, me, now) }); }
+      const o = cleanExpense(b); if (!o.title || o.amount == null || !o.currency) return bad('請填項目、金額與幣別'); return json({ ok: true, id: await insertExpense(env, tid, o, me, now) });
+    }
+    if (sub === 'legmode' && m === 'PUT') {                    // the mode chosen for a suggested connector (mode = '' clears it back to the automatic guess)
+      if (!canEdit(role)) return bad('forbidden', 403);
+      const b = await req.json().catch(() => ({})), key = String(b.key || '');
+      if (!/^[A-Za-z0-9:>_-]{1,60}$/.test(key)) return bad('bad key');
+      if (!b.mode) await env.DB.prepare('DELETE FROM leg_modes WHERE trip_id = ? AND leg_key = ?').bind(tid, key).run();
+      else if (MODES.includes(b.mode)) await env.DB.prepare('INSERT INTO leg_modes (trip_id, leg_key, mode) VALUES (?,?,?) ON CONFLICT(trip_id, leg_key) DO UPDATE SET mode = excluded.mode').bind(tid, key, b.mode).run();
+      else return bad('bad mode');
+      return json({ ok: true });
+    }
+    if (sub === 'route-link' && m === 'GET') {
+      if (!canEdit(role)) return bad('forbidden', 403);
+      let t = (await env.DB.prepare('SELECT route_token FROM trips WHERE id = ?').bind(tid).first())?.route_token;
+      if (!t) { t = hex(16); await env.DB.prepare('UPDATE trips SET route_token = ? WHERE id = ?').bind(t, tid).run(); }
+      return json({ ok: true, url: url.origin + '/api/route/' + t });
+    }
+    if (sub === 'files' && m === 'POST') {            // raw body = the file; ?name=…&note=… ; stored in R2 under trips/<trip>/<id>
+      if (!canEdit(role)) return bad('forbidden', 403);
+      if (!env.FILES) return bad('尚未設定檔案儲存', 503);
+      const name = str(url.searchParams.get('name') || 'file', 120).replace(/[\\/\r\n\"]/g, '_'), mime = FILE_TYPES[(name.split('.').pop() || '').toLowerCase()];
+      if (!mime) return bad('只能上傳 PDF、圖片（jpg／png／webp／gif／heic）、txt');
+      const len = Number(req.headers.get('content-length') || 0); if (!len || len > MAX_FILE) return bad('檔案大小需在 25 MB 以內');
+      const id = hex(8), key = 'trips/' + tid + '/' + id;
+      await env.FILES.put(key, req.body, { httpMetadata: { contentType: mime } });
+      const obj = await env.FILES.head(key); if (!obj || obj.size > MAX_FILE) { await env.FILES.delete(key); return bad('檔案大小需在 25 MB 以內'); }
+      await env.DB.prepare('INSERT INTO files (id, trip_id, name, mime, size, note, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)').bind(id, tid, name, mime, obj.size, str(url.searchParams.get('note'), 200), me, Date.now()).run();
+      return json({ ok: true, id });
+    }
+    if (sub === 'members' && m === 'POST') {
+      if (role !== 'owner') return bad('forbidden', 403);
+      const b = await req.json().catch(() => ({})), e = String(b.email || '').trim().toLowerCase(), r = ['editor', 'viewer'].includes(b.role) ? b.role : 'editor';
+      if (!okEmail(e)) return bad('請輸入正確的 email');
+      await env.DB.prepare('INSERT INTO trip_members (trip_id, email, role, added_at) VALUES (?,?,?,?) ON CONFLICT(trip_id, email) DO UPDATE SET role = CASE WHEN trip_members.role = \'owner\' THEN \'owner\' ELSE excluded.role END').bind(tid, e, r, Date.now()).run();
+      return json({ ok: true });
+    }
+    if ((mm = sub.match(/^members\/(.+)$/)) && m === 'DELETE') {
+      if (role !== 'owner') return bad('forbidden', 403);
+      const e = decodeURIComponent(mm[1]).toLowerCase(), t = await env.DB.prepare("SELECT role FROM trip_members WHERE trip_id = ? AND email = ?").bind(tid, e).first();
+      if (t && t.role === 'owner') return bad('不能移除擁有者');
+      await env.DB.prepare('DELETE FROM trip_members WHERE trip_id = ? AND email = ?').bind(tid, e).run(); return json({ ok: true });
+    }
+    return bad('not found', 404);
+  }
+  if ((mm = p.match(/^\/api\/files\/([a-f0-9]{16})$/))) {
+    const f = await env.DB.prepare('SELECT * FROM files WHERE id = ?').bind(mm[1]).first(); if (!f) return bad('not found', 404);
+    const role = await roleOf(env, f.trip_id, me); if (!role) return bad('not found', 404);
+    if (m === 'DELETE') { if (!canEdit(role)) return bad('forbidden', 403); await env.FILES.delete('trips/' + f.trip_id + '/' + f.id); await env.DB.prepare('DELETE FROM files WHERE id = ?').bind(f.id).run(); return json({ ok: true }); }
+    if (m === 'GET') {
+      const o = await env.FILES.get('trips/' + f.trip_id + '/' + f.id); if (!o) return bad('not found', 404);
+      const inline = !url.searchParams.get('dl') && (f.mime === 'application/pdf' || f.mime.startsWith('image/') || f.mime === 'text/plain');
+      return new Response(o.body, { headers: { 'content-type': f.mime === 'text/plain' ? 'text/plain; charset=utf-8' : f.mime, 'content-length': String(o.size), 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
+        'content-disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(f.name), ...(f.mime === 'application/pdf' ? {} : { 'content-security-policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" }) } });
+    }
+  }
+  // ---- single rows: the row's own trip decides the role ----
+  if ((mm = p.match(/^\/api\/(items|expenses)\/([a-f0-9]{16})$/))) {
+    const tbl = mm[1], id = mm[2];
+    const row = await env.DB.prepare(`SELECT trip_id FROM ${tbl} WHERE id = ?`).bind(id).first(); if (!row) return bad('not found', 404);
+    const role = await roleOf(env, row.trip_id, me); if (!canEdit(role)) return bad('forbidden', 403);
+    if (m === 'DELETE') { await env.DB.prepare(`DELETE FROM ${tbl} WHERE id = ?`).bind(id).run(); return json({ ok: true }); }
+    if (m === 'PATCH') {
+      const b = await req.json().catch(() => ({})), o = tbl === 'items' ? cleanItem(b, true) : cleanExpense(b, true);
+      if (o.title === '') return bad('請填標題'); if (tbl === 'expenses' && (o.amount === null || o.currency === '')) return bad('請填金額與幣別');
+      o.updated_by = me; o.updated_at = Date.now(); const ks = Object.keys(o);
+      await env.DB.prepare(`UPDATE ${tbl} SET ${ks.map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...ks.map((k) => o[k]), id).run(); return json({ ok: true });
+    }
+  }
+  return bad('not found', 404);
+}
+
+export default {
+  async fetch(req, env) {
+    try { return await route(req, env); } catch (e) { console.log('error', e && e.stack || e); return bad('伺服器錯誤，請稍後再試', 500); }
+  },
+};

@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#eef0f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1117" media="(prefers-color-scheme: dark)">
+<title>旅遊管理</title>
+<link rel="manifest" href="/icons/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=1">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
+<style>
+/* trip-app v0.3 2026-12-15 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+   v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
+:root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
+--glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1117;--paper:#1a1d26;--ink:#f1f3f8;--sub:#b0b7c8;--line:rgba(255,255,255,.12);--accent:#9bb0ff;--primary1:#4a63e6;--primary2:#7a4fe0;--danger:#ff7a7f;--ok:#55d595;--warn:#f0b64a;--glass:rgba(32,36,48,.72);--glass-strong:rgba(32,36,48,.94);--rim:rgba(255,255,255,.12);--hi:rgba(255,255,255,.12);--lo:rgba(0,0,0,.3);--well:rgba(255,255,255,.1);--shadow:0 8px 28px rgba(0,0,0,.45);--field:rgba(255,255,255,.08);--amb1:rgba(79,108,247,.22);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.12)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:calc(var(--u)*16px)/1.6 Inter,system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(40vmax 40vmax at 0 0,var(--amb1),transparent),radial-gradient(40vmax 40vmax at 100% 10%,var(--amb2),transparent),radial-gradient(40vmax 40vmax at 50% 100%,var(--amb3),transparent)}
+button,input,select,textarea{font:inherit;color:inherit}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);box-shadow:inset 0 1px 0 var(--hi),inset 0 -1px 0 var(--lo),0 0 0 1px var(--rim),var(--shadow)}
+.glass2{background:var(--glass-strong)}
+header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+header.top h1{flex:1;margin:0;font-size:calc(var(--u)*20px);font-weight:800;line-height:1.25;min-width:0}
+header.top h1 small{display:block;font-size:calc(var(--u)*13.5px);font-weight:500;color:var(--sub)}
+.ib{width:46px;height:46px;flex:none;border:0;border-radius:50%;padding:0;display:grid;place-items:center;cursor:pointer;background:var(--glass);box-shadow:inset 0 1px 0 var(--hi),0 0 0 1px var(--rim);font-weight:800;font-size:calc(var(--u)*15px)}
+.ib:active,.ib.on{background:var(--well);box-shadow:inset 0 2px 5px var(--lo);color:var(--accent)}
+svg.i{width:calc(var(--u)*20px);height:calc(var(--u)*20px);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{max-width:780px;margin:0 auto;padding:6px 14px calc(110px + env(safe-area-inset-bottom))}
+.card{background:var(--paper);border-radius:18px;box-shadow:0 0 0 1px var(--line);padding:14px 16px;margin:0 0 12px}
+.day{margin:22px 0 10px;font-weight:800;font-size:calc(var(--u)*21px);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;color:var(--ink)}.day small{color:var(--sub);font-weight:500;font-size:calc(var(--u)*14px)}
+.row{display:flex;gap:12px;align-items:flex-start}.row .t{width:calc(var(--u)*54px);flex:none;color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums;font-size:calc(var(--u)*15px);padding-top:2px}
+.row .b{flex:1;min-width:0}.row .b b{font-weight:800;font-size:calc(var(--u)*18px);line-height:1.4}.sub{color:var(--sub);font-size:calc(var(--u)*15px);white-space:pre-wrap;word-break:break-word}
+.tag{display:inline-block;border-radius:999px;padding:0 10px;font-size:calc(var(--u)*13px);line-height:calc(var(--u)*23px);background:var(--well);color:var(--sub);margin-right:6px;vertical-align:2px;font-weight:600}
+.tag.booked{color:var(--ok)}.tag.todo{color:var(--warn)}.tag.done{color:var(--ok)}
+a{color:var(--accent);text-decoration:none;font-weight:600}.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.lk{display:inline-flex;align-items:center;gap:5px;height:calc(var(--u)*34px);padding:0 13px;border-radius:999px;background:var(--well);font-size:calc(var(--u)*14px);font-weight:700}
+.thumb{width:calc(var(--u)*78px);height:calc(var(--u)*78px);border-radius:14px;object-fit:cover;flex:none;cursor:zoom-in;display:block;box-shadow:0 0 0 1px var(--line)}
+.btn{border:0;border-radius:999px;height:calc(var(--u)*46px);padding:0 20px;cursor:pointer;background:var(--well);font-weight:700;display:inline-flex;align-items:center;gap:8px;font-size:calc(var(--u)*16px)}
+.btn.primary{background:linear-gradient(135deg,var(--primary1),var(--primary2));color:#fff}.btn.danger{color:var(--danger)}.btn:disabled{opacity:.4}
+nav.tabs{position:fixed;left:12px;right:86px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:20;display:flex;gap:2px;padding:5px;border-radius:999px;max-width:560px}
+nav.tabs button{flex:1;min-width:0;border:0;background:transparent;border-radius:999px;height:calc(var(--u)*54px);padding:0 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:calc(var(--u)*12.5px);font-weight:700;color:var(--sub);cursor:pointer}
+nav.tabs button.on{background:var(--well);box-shadow:inset 0 2px 5px var(--lo);color:var(--accent)}
+.fab{position:fixed;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:21;width:62px;height:62px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:var(--accent)}
+.fab svg{width:28px;height:28px;stroke-width:2.4}
+.scrim{position:fixed;inset:0;z-index:50;background:rgba(10,12,20,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.sheet{width:min(580px,100%);max-height:calc(100dvh - 32px);overflow:auto;border-radius:24px;padding:0}
+.sheet .hd{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:14px 14px 10px 18px;font-weight:800;font-size:calc(var(--u)*19px);background:var(--glass-strong);border-bottom:1px solid var(--line);z-index:1}.sheet .hd span{flex:1}
+.sheet .bd{padding:14px 18px 8px;display:grid;grid-template-columns:1fr 1fr;gap:12px}.sheet .ft{display:flex;gap:8px;justify-content:flex-end;padding:8px 18px calc(16px + env(safe-area-inset-bottom))}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:calc(var(--u)*14px);color:var(--sub);font-weight:600}label.f.w{grid-column:1/-1}
+input,select,textarea{border:0;border-radius:12px;background:var(--field);padding:10px 12px;width:100%;min-height:calc(var(--u)*46px);font-size:max(16px,calc(var(--u)*16px));color:var(--ink)}
+textarea{min-height:90px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid var(--accent)}
+.login{max-width:420px;margin:16vh auto 0;padding:26px;border-radius:24px;text-align:center}.login h2{margin:0 0 6px;font-size:calc(var(--u)*24px)}.login p{color:var(--sub);margin:0 0 16px}.login input{margin-bottom:10px;text-align:center}
+.err{color:var(--danger);font-size:calc(var(--u)*14px);min-height:18px;margin:4px 0}
+.toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:90;border-radius:999px;padding:10px 18px;font-size:calc(var(--u)*15px);max-width:calc(100vw - 24px);font-weight:600}
+.tot{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.tot .card{flex:1;min-width:150px;margin:0}.tot b{font-size:calc(var(--u)*24px);display:block;font-variant-numeric:tabular-nums}
+.empty{text-align:center;color:var(--sub);padding:40px 10px}
+.chk{width:34px;height:34px;border-radius:10px;border:2.5px solid var(--sub);background:transparent;padding:0;display:grid;place-items:center;cursor:pointer;flex:none;color:#fff}.chk.on{background:var(--ok);border-color:var(--ok)}
+.viewer{position:fixed;inset:0;z-index:70;background:#14161c;display:flex;flex-direction:column;color:#fff}
+.viewer .vh{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:rgba(20,22,30,.95);border-bottom:1px solid rgba(255,255,255,.12)}
+.viewer .vh span{flex:1;min-width:0;font-weight:700;font-size:calc(var(--u)*15px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viewer .vh .ib{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}
+.viewer .vb{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 0 40px;text-align:center}
+.viewer canvas{display:block;margin:0 auto 10px;background:#fff;max-width:none}
+.viewer img.big{display:block;margin:0 auto;max-width:100%;transition:none}
+.viewer .vn{padding:30px;color:#cbd0de}
+.mico{display:inline-grid;place-items:center;width:calc(var(--u)*30px);height:calc(var(--u)*30px);border-radius:50%;background:var(--well);color:var(--accent);margin-right:8px;vertical-align:middle}.mico svg{width:calc(var(--u)*17px);height:calc(var(--u)*17px)}
+.conn{display:flex;align-items:center;gap:8px;margin:-4px 0 10px 18px;padding:0 0 0 12px;border-left:2.5px dashed var(--line);min-height:calc(var(--u)*40px);flex-wrap:wrap}.conn .cinfo{flex:1;min-width:0;font-size:calc(var(--u)*14px);color:var(--sub);font-weight:600}
+.msel{width:auto;min-height:calc(var(--u)*36px);padding:4px 10px;border-radius:999px;font-size:max(16px,calc(var(--u)*14px));font-weight:600}
+.card.leg{border:1.5px dashed var(--line);box-shadow:none;background:transparent}
+@media (max-width:520px){.sheet .bd{grid-template-columns:1fr}.scrim{align-items:flex-end;padding:0}.sheet{border-radius:24px 24px 0 0;max-height:92dvh}}
+@media (prefers-reduced-transparency:reduce){.glass{background:var(--glass-strong);-webkit-backdrop-filter:none;backdrop-filter:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+// trip-app front end v0.3 2026-12-15.  Everything the server sends is escaped with esc() before it goes into HTML.
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+var ICON = { // Lucide, stroke 2
+  back: '<path d="m15 18-6-6 6-6"/>', plus: '<path d="M5 12h14M12 5v14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', pencil: '<path d="M21.2 5.6 18.4 2.8a1.9 1.9 0 0 0-2.7 0L3 15.5V21h5.5L21.2 8.3a1.9 1.9 0 0 0 0-2.7z"/>',
+  list: '<path d="M3 6h.01M3 12h.01M3 18h.01M8 6h13M8 12h13M8 18h13"/>', plane: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M9 13h6M9 17h6"/>', map: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>', out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>', trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  taxi: '<path d="M10 2h4"/><path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8"/><path d="M7 14h.01"/><path d="M17 14h.01"/><rect width="18" height="8" x="3" y="10" rx="2"/><path d="M5 18v2"/><path d="M19 18v2"/>',
+  car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+  bus: '<path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
+  train: '<path d="M8 3.1V7a4 4 0 0 0 8 0V3.1"/><path d="m9 15-1-1"/><path d="m15 15 1-1"/><path d="M9 19c-2.8 0-5-2.2-5-5v-4a8 8 0 0 1 16 0v4c0 2.8-2.2 5-5 5Z"/><path d="m8 19-2 3"/><path d="m16 19 2 3"/>',
+  ship: '<path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 10v4"/><path d="M12 2v3"/>',
+  foot: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
+  tram: '<rect width="16" height="16" x="4" y="3" rx="2"/><path d="M4 11h16"/><path d="M12 3v8"/><path d="m8 19-2 3"/><path d="m18 22-2-3"/><path d="M8 15h.01"/><path d="M16 15h.01"/>',
+  home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  zin: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>', zout: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M8 11h6"/>', dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>', route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>'
+};
+var ic = function (n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>'; };
+var KIND = { flight: '機票', hotel: '住宿', transport: '交通', doc: '文件', spot: '景點', meal: '餐食', event: '行程', todo: '待辦' };
+var ST = { booked: '已訂', todo: '待辦', done: '已完成' };
+var CATS = ['機票', '住宿', '交通', '餐飲', '門票', '購物', '其他'];
+var MAPS3D = 'https://tyler-artifacts.pages.dev/maps3d/', PORTAL3D = 'https://portal.myth26.uk/maps3d';
+var S = { me: null, trips: null, tripId: null, d: null, tab: 'plan', home: null };
+
+/* ---- transport modes (v0.5 2026-12-15).  Default when nothing says otherwise = Uber.  Automatic rules for a connector between two places:
+   <= 1.2 km straight line -> walk; > 500 km (crosses the sea / long haul) -> plane; dive trip: on land -> car, hop between small islands -> boat (guessed from a list of island dive regions);
+   a day that already has a 專車 / train... item uses that item's mode; everything else -> Uber (car if it is far).  The user can change any connector; the choice is stored (leg_modes). ---- */
+var MODE = { foot: { n: '步行', i: 'foot' }, uber: { n: 'Uber', i: 'taxi' }, metro: { n: '捷運', i: 'tram' }, train: { n: '火車', i: 'train' }, bus: { n: '巴士', i: 'bus' }, car: { n: '汽車', i: 'car' }, ship: { n: '船', i: 'ship' }, plane: { n: '飛機', i: 'plane' } };
+var MODEOPT = 'foot=步行|uber=Uber|metro=捷運|train=火車|bus=巴士|car=汽車|ship=船|plane=飛機';
+function modeOf(it) {
+  if (it.mode && MODE[it.mode]) return it.mode;
+  if (it.kind === 'flight') return 'plane';
+  var t = it.title || '';
+  if (/uber|計程車|出租車|taxi|叫車/i.test(t)) return 'uber';
+  if (/捷運|地鐵|地下鐵|MRT/i.test(t)) return 'metro';
+  if (/高鐵|火車|新幹線|電車|鐵路|名鐵|JR|特急|列車|快線/i.test(t)) return 'train';
+  if (/巴士|公車|客運|遊覽車|接駁/i.test(t)) return 'bus';
+  if (/渡輪|郵輪|快艇|船/i.test(t)) return 'ship';
+  if (/步行|散步/i.test(t)) return 'foot';
+  if (/專車|包車|租車|自駕|HIACE|接送|汽車/i.test(t)) return 'car';
+  return 'uber';
+}
+function modeIc(it) { return (it.kind === 'flight' || it.kind === 'transport') ? '<span class="mico" aria-hidden="true">' + ic(MODE[modeOf(it)].i) + '</span>' : ''; }
+
+/* ---- places: airports, island dive regions ---- */
+var AIRPORTS = [
+  ['TPE', '桃園國際機場', 25.0777, 121.2328], ['TSA', '台北松山機場', 25.0697, 121.5522], ['RMQ', '台中國際機場', 24.2647, 120.6208], ['KHH', '高雄國際機場', 22.5771, 120.35], ['TNN', '台南機場', 22.95, 120.2058], ['HUN', '花蓮機場', 24.0231, 121.6178], ['TTT', '台東機場', 22.755, 121.1017],
+  ['NGO', '中部國際機場（名古屋）', 34.8587, 136.8114], ['NRT', '成田國際機場', 35.7647, 140.3864], ['HND', '羽田機場', 35.5494, 139.7798], ['KIX', '關西國際機場', 34.4273, 135.244], ['FUK', '福岡機場', 33.5859, 130.451], ['CTS', '新千歲機場', 42.7752, 141.6923], ['OKA', '那霸機場', 26.1958, 127.6459],
+  ['ICN', '仁川國際機場', 37.4602, 126.4407], ['GMP', '金浦機場', 37.5583, 126.7906], ['HKG', '香港國際機場', 22.308, 113.9185], ['PVG', '上海浦東機場', 31.1443, 121.8083], ['PEK', '北京首都機場', 40.0799, 116.5845], ['BKK', '曼谷素萬那普機場', 13.69, 100.7501], ['SIN', '新加坡樟宜機場', 1.3644, 103.9915],
+  ['KUL', '吉隆坡國際機場', 2.7456, 101.7099], ['MNL', '馬尼拉機場', 14.5086, 121.0194], ['CEB', '宿霧機場', 10.3075, 123.9794], ['SGN', '胡志明市機場', 10.8188, 106.652], ['DPS', '峇里島機場', -8.7482, 115.1672], ['MLE', '馬爾地夫機場', 4.1918, 73.5291], ['ROR', '帛琉機場', 7.3673, 134.5443], ['LAX', '洛杉磯國際機場', 33.9416, -118.4085],
+  ['SFO', '舊金山國際機場', 37.6213, -122.379], ['JFK', '紐約甘迺迪機場', 40.6413, -73.7781], ['LHR', '倫敦希斯洛機場', 51.47, -0.4543], ['CDG', '巴黎戴高樂機場', 49.0097, 2.5479], ['SYD', '雪梨機場', -33.9399, 151.1753]];
+var ISLANDS = [      // [south, west, north, east] of well-known island dive regions: a 3-300 km hop inside one of them is guessed to be a boat ride
+  [21.8, 120.6, 22.2, 121.7], [23.3, 119.3, 23.8, 119.8], [24.5, 120.4, 26.5, 128.6], [9.5, 122.5, 13.2, 124.8], [10.2, 117.8, 12.0, 120.4], [-9.2, 115.0, -8.0, 116.5], [-9.0, 118.5, -8.0, 120.5], [-1.2, 130.0, 0.2, 131.5], [2.0, 71.5, 5.5, 74.0],
+  [6.8, 134.0, 8.2, 134.8], [4.0, 117.5, 5.2, 119.0], [9.2, 97.0, 10.0, 98.5], [9.0, 99.2, 10.2, 100.2], [7.6, 98.2, 8.2, 98.9], [8.0, 97.5, 9.0, 98.8]];
+function hav(a, b, c, d) { var R = 6371, r = Math.PI / 180, dl = (c - a) * r, dn = (d - b) * r, x = Math.sin(dl / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+function nearAp(lat, lon) { var best = null; AIRPORTS.forEach(function (a) { var k = hav(lat, lon, a[2], a[3]); if (!best || k < best.km) best = { code: a[0], name: a[1], lat: a[2], lon: a[3], km: k }; }); return best; }
+function inIsland(la, lo) { return ISLANDS.some(function (b) { return la >= b[0] && la <= b[2] && lo >= b[1] && lo <= b[3]; }); }
+function hm(min) { return min >= 60 ? Math.floor(min / 60) + ' 小時' + (min % 60 ? ' ' + (min % 60) + ' 分' : '') : min + ' 分'; }
+function isDive(d) {
+  var t = d.trip, txt = [t.name, t.dest, t.note].concat(d.items.map(function (i) { return i.title; })).join(' ');
+  return /潛水|diving|scuba|\bdive\b|浮潛/i.test(txt);
+}
+/* rough time (minutes) and road distance for a mode over a straight-line distance km */
+function est(mode, km) {
+  var road = km * (mode === 'plane' || mode === 'ship' ? 1.1 : mode === 'foot' ? 1.25 : 1.3), min;
+  if (mode === 'foot') min = road / 4.5 * 60;
+  else if (mode === 'plane') min = km / 800 * 60 + 45;
+  else if (mode === 'ship') min = road / 28 * 60 + 30;
+  else if (mode === 'metro') min = road / 35 * 60 + 10;
+  else if (mode === 'train') min = road / 70 * 60 + 15;
+  else if (mode === 'bus') min = road / 25 * 60 + 10;
+  else min = road / (road < 40 ? 30 : 65) * 60 + (mode === 'uber' ? 5 : 0);
+  return { km: Math.round(road), min: Math.max(3, Math.round(min)) };
+}
+// automatic mode between two points (see the rule list at the top of this block); dayMode = the mode of a transport item that covers that day
+function autoMode(a, b, km, d, dayMode) {
+  if (km <= 1.2) return 'foot';
+  if (km > 500) return 'plane';
+  if (isDive(d) && km >= 3 && km <= 300 && inIsland(a.lat, a.lon) && inIsland(b.lat, b.lon)) return 'ship';
+  if (dayMode && dayMode !== 'plane') return dayMode;
+  if (isDive(d)) return 'car';
+  return est('uber', km).km > 90 ? 'car' : 'uber';
+}
+function dayModeOf(d, day) {
+  var t = d.items.filter(function (i) { return i.kind === 'transport' && i.date && i.date <= day && (i.end_date || i.date) >= day && (i.mode || /專車|包車|租車|自駕|火車|新幹線|巴士|捷運|地鐵|船/.test(i.title || '')); })[0];
+  return t ? modeOf(t) : null;
+}
+function legMode(d, key, a, b, km, day) { var o = d.legmodes && d.legmodes[key]; return MODE[o] ? o : autoMode(a, b, km, d, dayModeOf(d, day)); }
+function modeSelect(key, cur, auto) {
+  return '<select class="msel" data-lm="' + esc(key) + '" aria-label="交通工具">' + '<option value="">自動（' + MODE[auto].n + '）</option>' + MODEOPT.split('|').map(function (o) { var k = o.split('=')[0]; return '<option value="' + k + '"' + (cur === k ? ' selected' : '') + '>' + o.split('=')[1] + '</option>'; }).join('') + '</select>';
+}
+
+/* ---- a leg of the chain home -> airport -> ... -> first stop (and back from the last stop) ---- */
+function mkLeg(d, key, from, to, date, dir, planeCode) {
+  var km = hav(from.lat, from.lon, to.lat, to.lon), auto = from.ap && to.ap && km > 500 ? 'plane' : autoMode(from, to, km, d, null), chosen = d.legmodes && MODE[d.legmodes[key]] ? d.legmodes[key] : auto;
+  var e = est(chosen, km), title = chosen === 'plane' ? (dir === 'out' ? '去程' : '回程') + '飛機：' + planeCode : MODE[chosen].n + '：' + from.name + ' → ' + to.name;
+  return { key: key, mode: chosen, auto: auto, kind: chosen === 'plane' ? 'flight' : 'transport', dir: dir, date: date, from: from.name, to: to.name, lat: to.lat, lon: to.lon, km: e.km, min: e.min, title: title, canPick: true };
+}
+function chain(d, home, stop, flightsOnDay, dir) {
+  var H = { name: '家', lat: home.lat, lon: home.lon }, S0 = { name: stop.place || stop.title, lat: stop.lat, lon: stop.lon }, date = stop.date, legs = [], out = dir === 'out';
+  var dist = hav(H.lat, H.lon, S0.lat, S0.lon);
+  if (dist < 0.2) return legs;
+  var A = nearAp(H.lat, H.lon), B = nearAp(S0.lat, S0.lon), k = 0, key = function () { return 'h:' + dir + ':' + (k++); };
+  if (dist < 250 || A.code === B.code) return [out ? mkLeg(d, key(), H, S0, date, dir) : mkLeg(d, key(), S0, H, date, dir)];
+  var Ap = { name: A.name + '（' + A.code + '）', lat: A.lat, lon: A.lon, ap: 1 }, Bp = { name: B.name + '（' + B.code + '）', lat: B.lat, lon: B.lon, ap: 1 };
+  var stopIsAirport = stop.kind === 'flight' || hav(S0.lat, S0.lon, B.lat, B.lon) < 3, pf = function (f, t) { return f.code + ' → ' + t.code; };
+  if (out) {
+    if (hav(H.lat, H.lon, A.lat, A.lon) > 1) legs.push(mkLeg(d, key(), H, Ap, date, dir));
+    var f = mkLeg(d, key(), Ap, Bp, date, dir, pf(A, B)); f.mode = 'plane'; f.kind = 'flight'; f.auto = 'plane'; f.canPick = false; f.exists = flightsOnDay; f.title = '去程飛機：' + pf(A, B); var fe = est('plane', hav(A.lat, A.lon, B.lat, B.lon)); f.km = fe.km; f.min = fe.min; legs.push(f);
+    if (!stopIsAirport) legs.push(mkLeg(d, key(), Bp, S0, date, dir));
+  } else {
+    if (!stopIsAirport) legs.push(mkLeg(d, key(), S0, Bp, date, dir));
+    var g = mkLeg(d, key(), Bp, Ap, date, dir, pf(B, A)); g.mode = 'plane'; g.kind = 'flight'; g.auto = 'plane'; g.canPick = false; g.exists = flightsOnDay; g.title = '回程飛機：' + pf(B, A); var ge = est('plane', hav(A.lat, A.lon, B.lat, B.lon)); g.km = ge.km; g.min = ge.min; legs.push(g);
+    if (hav(H.lat, H.lon, A.lat, A.lon) > 1) legs.push(mkLeg(d, key(), Ap, H, date, dir));
+  }
+  return legs;
+}
+function homeLegs(d) {
+  if (!S.home) return null;
+  var pts = d.items.filter(function (i) { return i.lat != null && i.date && ['doc', 'todo'].indexOf(i.kind) < 0; });
+  if (!pts.length) return { out: [], back: [] };
+  var key = function (i, out) { return i.date + ' ' + (i.time || (i.kind === 'flight' ? (out ? '00:00' : '99:98') : '12:00')) + (i.kind === 'hotel' ? 'z' : ''); };
+  var o = pts.slice().sort(function (a, b) { return key(a, true).localeCompare(key(b, true)); })[0], b = pts.slice().sort(function (a, c) { return key(c, false).localeCompare(key(a, false)); })[0];
+  var hasFlight = function (day) { return d.items.some(function (i) { return i.kind === 'flight' && i.date === day; }); };
+  var have = function (l) { return d.items.some(function (i) { return i.title === l.title && i.date === l.date; }); };
+  var fl = function (l) { return !have(l); };
+  return { out: chain(d, S.home, o, hasFlight(o.date), 'out').filter(fl), back: chain(d, S.home, b, hasFlight(b.date), 'back').filter(fl) };
+}
+function legCard(l, ids) {
+  var info = '約 ' + l.km + ' km・約 ' + hm(l.min) + '（估計' + (l.mode === 'plane' ? '，含報到與登機' : '') + '）';
+  return '<div class="card leg"><div class="row"><div class="b"><span class="mico" aria-hidden="true">' + ic(MODE[l.mode].i) + '</span><span class="tag">建議</span>' + (l.exists ? '<span class="tag booked">行程已有航班</span>' : '') + '<b>' + esc(l.title) + '</b>' +
+    '<div class="sub">' + esc(info) + '</div>' + (l.mode === 'plane' ? '<div class="sub">航班、時間、訂位代號請自行補上。</div>' : '') + (l.canPick && canEdit() ? '<div style="margin-top:6px">' + modeSelect(l.key, S.d.legmodes && S.d.legmodes[l.key], l.auto) + '</div>' : '') + '</div>' +
+    (canEdit() && !l.exists ? '<button class="btn" data-addleg="' + ids + '" style="height:calc(var(--u)*40px);padding:0 14px">' + ic('plus') + '加入</button>' : '') + '</div></div>';
+}
+/* a slim connector between two consecutive places of the same day */
+function connector(d, a, b, day) {
+  var km = hav(a.lat, a.lon, b.lat, b.lon); if (km < 0.1) return '';
+  var key = a.id + '>' + b.id, auto = autoMode(a, b, km, d, dayModeOf(d, day)), cur = d.legmodes && MODE[d.legmodes[key]] ? d.legmodes[key] : auto, e = est(cur, km);
+  return '<div class="conn"><span class="mico" aria-hidden="true">' + ic(MODE[cur].i) + '</span><span class="cinfo">' + esc(MODE[cur].n) + '・約 ' + esc(hm(e.min)) + '・' + (cur === 'foot' ? Math.round(km * 1.25 * 10) / 10 : e.km) + ' km（估計）</span>' + (canEdit() ? modeSelect(key, d.legmodes && d.legmodes[key], auto) : '') + '</div>';
+}
+var LEGS = [];
+
+/* ---- font size (v0.3): three steps, kept on this device ---- */
+var FS = [1, 1.18, 1.36], fsI = (function () { var v = parseInt(localStorage.getItem('tp_fs'), 10); return v >= 0 && v <= 2 ? v : 1; })();
+function applyFs() { document.documentElement.style.setProperty('--u', FS[fsI]); }
+applyFs();
+function fsBtn() { return '<button class="ib" id="fs" title="字級（目前第 ' + (fsI + 1) + ' 級，共 3 級）" aria-label="切換字體大小">' + ['A', 'A+', 'A++'][fsI] + '</button>'; }
+function fsWire() { var b = $('#fs'); if (b) b.onclick = function () { fsI = (fsI + 1) % 3; localStorage.setItem('tp_fs', fsI); applyFs(); render(); }; }
+
+function toast(msg, ms) { var t = document.createElement('div'); t.className = 'toast glass glass2'; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, ms || 3000); }
+function api(method, url, body) {
+  return fetch(url, { method: method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' }).then(function (r) {
+    return r.json().catch(function () { return { ok: false, error: '伺服器回應異常' }; }).then(function (j) { if (r.status === 401) { S.me = null; render(); throw new Error('login'); } if (!r.ok || j.ok === false) throw new Error(j.error || ('錯誤 ' + r.status)); return j; });
+  });
+}
+function wd(d) { return d ? '日一二三四五六'[new Date(d + 'T00:00:00').getDay()] : ''; }
+function md(d) { return d ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : ''; }
+function addDays(d, n) { var x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
+function money(n, cur) { return (cur ? cur + ' ' : '') + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function canEdit() { return S.d && (S.d.role === 'owner' || S.d.role === 'editor'); }
+function qOf(it) { return it.address || it.place || it.title || ''; }
+function hasPlace(it) { return it.lat != null || !!(it.address || it.place); }
+// two map links per place: Google Maps, and our own 3D map (public build; coordinates when we have them, otherwise a name search)
+function mapLinks(it) {
+  if (!hasPlace(it) || ['doc', 'todo'].indexOf(it.kind) >= 0) return '';
+  var g = it.lat != null ? 'https://www.google.com/maps/search/?api=1&query=' + it.lat + ',' + it.lon : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(qOf(it));
+  var m = it.lat != null ? MAPS3D + '?lat=' + it.lat + '&lon=' + it.lon : MAPS3D + '?q=' + encodeURIComponent(qOf(it));
+  return '<a class="lk" href="' + esc(g) + '" target="_blank" rel="noopener">' + ic('map') + 'Google 地圖</a><a class="lk" href="' + esc(m) + '" target="_blank" rel="noopener">' + ic('map') + '立體地圖</a>';
+}
+function thumbOf(it) { return it.image_id ? '<img class="thumb" loading="lazy" alt="' + esc(it.title) + '" src="/api/files/' + it.image_id + '" data-zoom="' + it.image_id + '">' : ''; }
+
+/* ---------- screens ---------- */
+function render() {
+  var app = $('#app');
+  if (!S.me) return loginView(app);
+  if (!S.tripId) return listView(app);
+  if (!S.d) { app.innerHTML = '<div class="empty">載入中…</div>'; return; }
+  tripView(app);
+}
+function loginView(app) {
+  app.innerHTML = '<div class="login glass glass2"><h2>旅遊管理</h2><p>輸入受邀的 email，我們會寄 6 位數驗證碼給你。</p>' +
+    '<div id="s1"><input id="em" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com"><button class="btn primary" id="send" style="width:100%;justify-content:center">寄驗證碼</button></div>' +
+    '<div id="s2" hidden><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位數驗證碼"><button class="btn primary" id="ok" style="width:100%;justify-content:center">登入</button></div><div class="err" id="er"></div><div style="margin-top:8px">' + fsBtn() + '</div></div>';
+  fsWire();
+  var er = function (m) { $('#er').textContent = m || ''; };
+  $('#send').onclick = function () { er(''); var b = this; b.disabled = true; api('POST', '/api/auth/start', { email: $('#em').value }).then(function () { $('#s1').hidden = true; $('#s2').hidden = false; $('#cd').focus(); er('若這個 email 已受邀，驗證碼已寄出（10 分鐘內有效）。'); }).catch(function (e) { er(e.message); }).then(function () { b.disabled = false; });
+  };
+  $('#ok').onclick = function () { er(''); api('POST', '/api/auth/verify', { email: $('#em').value, code: $('#cd').value }).then(function () { boot(); }).catch(function (e) { er(e.message); }); };
+  $('#cd').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#ok').click(); });
+  $('#em').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#send').click(); });
+}
+function listView(app) {
+  var ts = S.trips;
+  app.innerHTML = '<header class="top glass"><h1>我的旅程<small>' + esc(S.me) + '</small></h1>' + fsBtn() + '<button class="ib" id="lo" title="登出" aria-label="登出">' + ic('out') + '</button></header><main>' +
+    (ts === null ? '<div class="empty">載入中…</div>' : ts.length ? ts.map(function (t) { return '<div class="card" data-id="' + t.id + '" style="cursor:pointer"><b style="font-size:calc(var(--u)*20px);font-weight:800">' + esc(t.name) + '</b><div class="sub">' + esc(t.dest) + (t.start_date ? '・' + md(t.start_date) + '–' + md(t.end_date) : '') + '・' + t.travelers + ' 人・' + (t.role === 'owner' ? '擁有者' : t.role === 'editor' ? '可編輯' : '唯讀') + '</div></div>'; }).join('') : '<div class="empty">還沒有旅程。按右下角 ＋ 新增，或貼上行程 JSON 匯入。</div>') +
+    '</main><button class="fab glass" id="add" title="新增旅程或匯入" aria-label="新增旅程或匯入">' + ic('plus') + '</button>';
+  fsWire();
+  $('#lo').onclick = function () { api('POST', '/api/auth/logout').then(function () { S.me = null; S.trips = null; render(); }); };
+  Array.prototype.forEach.call(app.querySelectorAll('[data-id]'), function (c) { c.onclick = function () { openTrip(c.getAttribute('data-id')); }; });
+  $('#add').onclick = function () {
+    form('新增旅程／匯入行程', [['name', '旅程名稱', 'text', 'w'], ['dest', '目的地', 'text', 'w'], ['start_date', '出發日', 'date'], ['end_date', '回程日', 'date'], ['travelers', '人數', 'number'], ['currency', '主要幣別（顯示合計）', 'text'],
+      ['json', '或貼上行程 JSON 匯入（有貼的話，上面的欄位可不填，直接依 JSON 建立新旅程）', 'textarea', 'w']], { travelers: 1, currency: 'TWD' }, function (v) {
+      if (String(v.json || '').trim()) { var j; try { j = JSON.parse(v.json); } catch (e) { throw new Error('JSON 格式不對'); } return api('POST', '/api/import', j).then(function (r) { toast('已匯入 ' + r.items + ' 項行程、' + r.expenses + ' 筆費用'); return openTrip(r.id); }); }
+      delete v.json; return api('POST', '/api/trips', v).then(function (r) { return openTrip(r.id); });
+    });
+  };
+}
+function tripView(app) {
+  var d = S.d, t = d.trip, tabs = [['plan', 'list', '行程'], ['book', 'plane', '訂位'], ['docs', 'file', '文件'], ['spots', 'map', '景點'], ['cost', 'wallet', '費用'], ['set', 'gear', '設定']];
+  setWire = null;                       // only the 設定 tab installs one while it renders
+  var body = { plan: planTab, book: bookTab, docs: docsTab, spots: spotsTab, cost: costTab, set: setTab }[S.tab](d);
+  app.innerHTML = '<header class="top glass"><button class="ib" id="bk" title="返回" aria-label="返回">' + ic('back') + '</button><h1>' + esc(t.name) + '<small>' + esc(t.dest) + (t.start_date ? '・' + md(t.start_date) + '（' + wd(t.start_date) + '）–' + md(t.end_date) + '（' + wd(t.end_date) + '）' : '') + (d.role === 'viewer' ? '・唯讀' : '') + '</small></h1>' + fsBtn() + '</header>' +
+    '<main>' + body + '</main>' + (canEdit() && S.tab !== 'set' ? '<button class="fab glass" id="fab" title="新增" aria-label="新增">' + ic('plus') + '</button>' : '') +
+    '<nav class="tabs glass">' + tabs.map(function (x) { return '<button data-tab="' + x[0] + '" class="' + (S.tab === x[0] ? 'on' : '') + '">' + ic(x[1]) + x[2] + '</button>'; }).join('') + '</nav>';
+  fsWire();
+  $('#bk').onclick = function () { S.tripId = null; S.d = null; loadTrips(); };
+  Array.prototype.forEach.call(app.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { S.tab = b.getAttribute('data-tab'); render(); window.scrollTo(0, 0); }; });
+  var fab = $('#fab'); if (fab) fab.onclick = function () { var k = { plan: 'event', book: 'flight', docs: 'doc', spots: 'spot' }[S.tab]; if (S.tab === 'cost') expenseForm(null); else itemForm({ kind: k, date: S.tab === 'plan' || S.tab === 'spots' ? t.start_date : null }); };
+  Array.prototype.forEach.call(app.querySelectorAll('[data-edit]'), function (b) { b.onclick = function () { var it = d.items.filter(function (x) { return x.id === b.getAttribute('data-edit'); })[0]; if (it) itemForm(it); }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-eedit]'), function (b) { b.onclick = function () { var it = d.expenses.filter(function (x) { return x.id === b.getAttribute('data-eedit'); })[0]; if (it) expenseForm(it); }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-chk]'), function (b) { b.onclick = function () { var id = b.getAttribute('data-chk'), it = d.items.filter(function (x) { return x.id === id; })[0]; if (!it || !canEdit()) return; api('PATCH', '/api/items/' + id, { status: it.status === 'done' ? 'todo' : 'done' }).then(reload).catch(function (e) { toast(e.message); }); }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-zoom]'), function (im) { im.onclick = function () { var f = (d.files || []).filter(function (x) { return x.id === im.getAttribute('data-zoom'); })[0]; imageViewer(im.getAttribute('data-zoom'), f ? f.name : ''); }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-pdf]'), function (a) { a.onclick = function (ev) { ev.preventDefault(); pdfViewer(a.getAttribute('data-pdf'), a.getAttribute('data-name')); }; });
+  var up = $('#upl'); if (up) up.onchange = function () {
+    var fl = Array.prototype.slice.call(up.files), n = 0; if (!fl.length) return; toast('上傳中…', 60000);
+    fl.reduce(function (p, f) { return p.then(function () {
+      if (f.size > 25 * 1024 * 1024) { toast(f.name + ' 超過 25 MB'); return; }
+      return fetch('/api/trips/' + S.tripId + '/files?name=' + encodeURIComponent(f.name), { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) n++; else toast(f.name + '：' + j.error, 5000); });
+    }); }, Promise.resolve()).then(function () { Array.prototype.forEach.call(document.querySelectorAll('.toast'), function (x) { x.remove(); }); toast('已上傳 ' + n + ' 個檔案'); return reload(); });
+  };
+  Array.prototype.forEach.call(app.querySelectorAll('[data-fdel]'), function (b) { b.onclick = function () { if (confirm('刪除這個檔案？')) api('DELETE', '/api/files/' + b.getAttribute('data-fdel')).then(reload).catch(function (e) { toast(e.message); }); }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-addleg]'), function (b) { b.onclick = function () {
+    var l = LEGS[Number(b.getAttribute('data-addleg'))]; if (!l) return; b.disabled = true;
+    api('POST', '/api/trips/' + S.tripId + '/items', { kind: l.kind, mode: l.mode, date: l.date, title: l.title, place: l.to, lat: l.lat, lon: l.lon, status: 'todo',
+      note: '約 ' + l.km + ' km・約 ' + hm(l.min) + '（自動估計，請依實際情況修改）' + (l.kind === 'flight' ? '\n航班、時間、訂位代號待補。' : '') }).then(reload).catch(function (e) { toast(e.message); b.disabled = false; });
+  }; });
+  Array.prototype.forEach.call(app.querySelectorAll('[data-lm]'), function (sel) { sel.onchange = function () {
+    var k = sel.getAttribute('data-lm'), v = sel.value; api('PUT', '/api/trips/' + S.tripId + '/legmode', { key: k, mode: v }).then(function () { d.legmodes = d.legmodes || {}; if (v) d.legmodes[k] = v; else delete d.legmodes[k]; render(); }).catch(function (e) { toast(e.message); });
+  }; });
+  var gh = $('[data-gohome]'); if (gh) gh.onclick = function (e) { e.preventDefault(); S.tab = 'set'; render(); window.scrollTo(0, 0); };
+  var rt = $('#route'); if (rt) rt.onclick = function () { api('GET', '/api/trips/' + S.tripId + '/route-link').then(function (r) { window.open(PORTAL3D + '?live=fog&route=' + encodeURIComponent(r.url), '_blank', 'noopener'); }).catch(function (e) { toast(e.message); }); };
+  var wire = setWire; if (wire) wire(app);
+}
+var setWire = null;
+function itemCard(it, showDate) {
+  var links = mapLinks(it);
+  if (it.phone) links += '<a class="lk" href="tel:' + esc(it.phone.replace(/[^\d+]/g, '')) + '">' + esc(it.phone) + '</a>';
+  if (it.url) links += '<a class="lk" href="' + esc(it.url) + '" target="_blank" rel="noopener">連結</a>';
+  var when = (showDate && it.date ? md(it.date) + (it.end_date ? '–' + md(it.end_date) : '') + ' ' : '') + (it.time ? it.time + (it.end_time ? '–' + it.end_time : '') : '');
+  return '<div class="card"><div class="row"><div class="b">' + modeIc(it) + '<span class="tag">' + KIND[it.kind] + '</span>' + (it.status ? '<span class="tag ' + it.status + '">' + ST[it.status] + '</span>' : '') + '<b>' + esc(it.title) + '</b>' +
+    (when ? '<div class="sub">' + esc(when) + '</div>' : '') + (it.place && it.place !== it.title ? '<div class="sub">' + esc(it.place) + '</div>' : '') + (it.address ? '<div class="sub">' + esc(it.address) + '</div>' : '') +
+    (it.ref ? '<div class="sub">代號：' + esc(it.ref) + '</div>' : '') + (it.cost != null ? '<div class="sub">費用：' + esc(money(it.cost, it.currency)) + '</div>' : '') + (it.note ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
+    (links ? '<div class="links">' + links + '</div>' : '') + '</div>' + thumbOf(it) + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
+}
+function planTab(d) {
+  var t = d.trip, days = [];
+  if (t.start_date && t.end_date) { for (var x = t.start_date, n = 0; x <= t.end_date && n < 120; x = addDays(x, 1), n++) days.push(x); }
+  var byDay = {}, undated = [], hasGeo = d.items.some(function (i) { return i.lat != null; });
+  d.items.forEach(function (it) {
+    if (!it.date) { if (it.kind !== 'doc' && it.kind !== 'todo') undated.push(it); return; }
+    if (days.indexOf(it.date) < 0) days.push(it.date);
+    (byDay[it.date] = byDay[it.date] || []).push({ it: it, out: false });
+    if (it.kind === 'hotel' && it.end_date) { if (days.indexOf(it.end_date) < 0) days.push(it.end_date); (byDay[it.end_date] = byDay[it.end_date] || []).push({ it: it, out: true }); }
+  });
+  days.sort();
+  var html = (hasGeo && canEdit() ? '<div style="margin:6px 0 4px"><button class="btn" id="route">' + ic('route') + '在旅遊迷霧地圖看全程路線</button><div class="sub" style="margin-top:4px">用 Portal 的迷霧地圖（需 Portal 登入）：沒走過的路程以虛線標在迷霧裡，走過的地方迷霧解開、虛線消失。</div></div>' : '');
+  var L = homeLegs(d); LEGS = L ? L.out.concat(L.back) : [];
+  if (!S.home && canEdit() && d.items.some(function (i) { return i.lat != null; })) html += '<div class="card"><span class="mico" aria-hidden="true">' + ic('home') + '</span><b>設定「我的家」</b><div class="sub">到「設定」填你家的位置，就會自動補上「家 ↔ 機場 ↔ 第一個／最後一個景點」的交通建議。</div><div class="links"><a class="lk" href="#" data-gohome>前往設定</a></div></div>';
+  html += days.map(function (day, idx) {
+    var list = (byDay[day] || []).slice().sort(function (a, b) { return (a.it.time || (a.out ? '09:00' : '99:99')).localeCompare(b.it.time || (b.out ? '09:00' : '99:99')); });
+    var pre = L ? L.out.map(function (l, i) { return l.date === day ? legCard(l, LEGS.indexOf(l)) : ''; }).join('') : '', post = L ? L.back.map(function (l) { return l.date === day ? legCard(l, LEGS.indexOf(l)) : ''; }).join('') : '';
+    return '<div class="day">Day ' + (idx + 1) + '<small>' + md(day) + '（' + wd(day) + '）</small></div>' + pre + (list.length ? list.map(function (e, li) {
+      var it = e.it, label = it.kind === 'hotel' ? (e.out ? '退房' : '入住') + '：' : '';
+      return '<div class="card"><div class="row"><div class="t">' + esc(it.time || '') + '</div><div class="b">' + modeIc(it) + '<span class="tag">' + KIND[it.kind] + '</span>' + (it.status ? '<span class="tag ' + it.status + '">' + ST[it.status] + '</span>' : '') + '<b>' + esc(label + it.title) + '</b>' +
+        (it.time && it.end_time ? '<div class="sub">至 ' + esc(it.end_time) + '</div>' : '') + (it.note && !e.out ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
+        (['hotel', 'spot', 'meal'].indexOf(it.kind) >= 0 && hasPlace(it) ? '<div class="links">' + mapLinks(it) + (it.phone ? '<a class="lk" href="tel:' + esc(it.phone.replace(/[^\d+]/g, '')) + '">' + esc(it.phone) + '</a>' : '') + '</div>' : '') + '</div>' +
+        thumbOf(it) + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>' +
+        (function () { var nx = list[li + 1]; return nx && it.lat != null && nx.it.lat != null && nx.it.kind !== 'transport' && it.kind !== 'transport' ? connector(d, it, nx.it, day) : ''; })();
+    }).join('') : '<div class="sub" style="padding:0 4px 6px">尚無安排</div>') + post;
+  }).join('');
+  if (undated.length) html += '<div class="day">未排日期</div>' + undated.map(function (it) { return itemCard(it); }).join('');
+  return html || '<div class="empty">還沒有行程。按右下角 ＋ 新增，或到「設定」匯入。</div>';
+}
+function listOf(d, kinds, showDate) {
+  var l = d.items.filter(function (x) { return kinds.indexOf(x.kind) >= 0; }).sort(function (a, b) { return ((a.date || '9') + (a.time || '')).localeCompare((b.date || '9') + (b.time || '')); });
+  return l.length ? l.map(function (it) { return itemCard(it, showDate); }).join('') : '<div class="empty">這裡還沒有資料。</div>';
+}
+function bookTab(d) { return listOf(d, ['flight', 'hotel', 'transport'], true); }
+function spotsTab(d) { return listOf(d, ['spot', 'meal'], true); }
+function fsize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+function filesBlock(d) {
+  var fl = (d.files || []).filter(function (f) { return f.note !== 'thumb'; });
+  var imgs = fl.filter(function (f) { return f.mime.indexOf('image/') === 0 && f.mime !== 'image/heic'; }), rest = fl.filter(function (f) { return imgs.indexOf(f) < 0; });
+  var h = '<div class="day">檔案<small>' + fl.length + ' 個・點一下就能在這裡打開</small></div>';
+  if (canEdit()) h += '<div style="margin-bottom:12px"><label class="btn" style="cursor:pointer">' + ic('plus') + '上傳檔案<input id="upl" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.heic,.txt,image/*,application/pdf" hidden></label></div>';
+  h += rest.map(function (f) {
+    var pdf = f.mime === 'application/pdf';
+    return '<div class="card"><div class="row"><div class="b"><span class="tag">' + (pdf ? 'PDF' : '檔案') + '</span><a ' + (pdf ? 'data-pdf="' + f.id + '" data-name="' + esc(f.name) + '" ' : '') + 'href="/api/files/' + f.id + '" target="_blank" rel="noopener"><b>' + esc(f.name) + '</b></a><div class="sub">' + esc(fsize(f.size) + (f.note ? '・' + f.note : '')) + '</div>' +
+      (pdf ? '<div class="links"><a class="lk" data-pdf="' + f.id + '" data-name="' + esc(f.name) + '" href="/api/files/' + f.id + '">' + ic('file') + '在 App 裡開啟</a><a class="lk" href="/api/files/' + f.id + '?dl=1" download>' + ic('dl') + '下載</a></div>' : '') + '</div>' + (canEdit() ? '<button class="ib" data-fdel="' + f.id + '" title="刪除檔案" aria-label="刪除檔案">' + ic('trash') + '</button>' : '') + '</div></div>';
+  }).join('');
+  if (imgs.length) h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">' + imgs.map(function (f) {
+    return '<div class="card" style="padding:8px;margin:0"><img loading="lazy" alt="' + esc(f.name) + '" src="/api/files/' + f.id + '" data-zoom="' + f.id + '" style="width:100%;height:130px;object-fit:cover;border-radius:12px;display:block;cursor:zoom-in"><div class="sub" style="margin-top:4px">' + esc(f.name) + '</div>' + (canEdit() ? '<button class="btn danger" data-fdel="' + f.id + '" style="height:36px;padding:0 12px;margin-top:4px">刪除</button>' : '') + '</div>'; }).join('') + '</div>';
+  if (!fl.length) h += '<div class="empty">旅行社行程表、機票、訂房確認單的 PDF 或截圖，都可以上傳留存。</div>';
+  return h;
+}
+function docsTab(d) {
+  var l = d.items.filter(function (x) { return x.kind === 'doc' || x.kind === 'todo'; });
+  if (!l.length) return '<div class="empty">入境文件、保險、票券與待辦都放這裡。</div>' + filesBlock(d);
+  return l.map(function (it) {
+    var done = it.status === 'done';
+    return '<div class="card"><div class="row"><button class="chk ' + (done ? 'on' : '') + '" data-chk="' + it.id + '" title="切換完成" aria-label="切換完成">' + (done ? ic('check') : '') + '</button><div class="b"><b' + (done ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + esc(it.title) + '</b>' + (it.ref ? '<div class="sub">代號：' + esc(it.ref) + '</div>' : '') + (it.note ? '<div class="sub">' + esc(it.note) + '</div>' : '') +
+      (it.url ? '<div class="links"><a class="lk" href="' + esc(it.url) + '" target="_blank" rel="noopener">開啟連結</a></div>' : '') + '</div>' + (canEdit() ? '<button class="ib" data-edit="' + it.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
+  }).join('') + filesBlock(d);
+}
+function costTab(d) {
+  var t = d.trip, fx = {}; try { fx = JSON.parse(t.fx || '{}'); } catch (e) {}
+  var by = {}, home = 0, miss = {}, cats = {};
+  d.expenses.forEach(function (e) { by[e.currency] = (by[e.currency] || 0) + e.amount; var r = e.currency === t.currency ? 1 : fx[e.currency]; if (r) { home += e.amount * r; cats[e.category] = (cats[e.category] || 0) + e.amount * r; } else miss[e.currency] = 1; });
+  var per = t.travelers > 1 ? home / t.travelers : 0;
+  var h = '<div class="tot"><div class="card"><span class="sub">合計（換算 ' + esc(t.currency) + '）</span><b>' + esc(money(Math.round(home), t.currency)) + '</b>' + (per ? '<span class="sub">每人約 ' + esc(money(Math.round(per), t.currency)) + '</span>' : '') + '</div>' +
+    Object.keys(by).map(function (c) { return '<div class="card"><span class="sub">' + esc(c) + ' 小計</span><b>' + esc(money(by[c])) + '</b></div>'; }).join('') + '</div>';
+  if (Object.keys(miss).length) h += '<div class="sub" style="margin-bottom:8px">未設定匯率的幣別（' + esc(Object.keys(miss).join('、')) + '）未計入合計，請到「設定」填匯率。</div>';
+  if (Object.keys(cats).length) h += '<div class="card"><div class="sub">分類</div>' + Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).map(function (c) { return '<div class="row" style="justify-content:space-between"><span>' + esc(c) + '</span><span>' + esc(money(Math.round(cats[c]), t.currency)) + '</span></div>'; }).join('') + '</div>';
+  h += d.expenses.length ? d.expenses.map(function (e) {
+    return '<div class="card"><div class="row"><div class="b"><b>' + esc(e.title) + '</b><div class="sub">' + esc((e.date ? md(e.date) + '・' : '') + e.category + (e.paid_by ? '・' + e.paid_by + ' 付' : '')) + '</div>' + (e.note ? '<div class="sub">' + esc(e.note) + '</div>' : '') + '</div><div><b>' + esc(money(e.amount, e.currency)) + '</b></div>' +
+      (canEdit() ? '<button class="ib" data-eedit="' + e.id + '" title="編輯" aria-label="編輯">' + ic('pencil') + '</button>' : '') + '</div></div>';
+  }).join('') : '<div class="empty">還沒有費用。按右下角 ＋ 記一筆。</div>';
+  return h;
+}
+function setTab(d) {
+  var t = d.trip, fx = {}; try { fx = JSON.parse(t.fx || '{}'); } catch (e) {}
+  var own = d.role === 'owner';
+  var h = '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">旅程資料</b><div class="sub">' + esc(t.name) + '・' + t.travelers + ' 人・主要幣別 ' + esc(t.currency) + '・匯率 ' + esc(Object.keys(fx).map(function (k) { return '1 ' + k + '＝' + fx[k] + ' ' + t.currency; }).join('、') || '尚未設定') + '</div>' + (t.note ? '<div class="sub" style="margin-top:6px">' + esc(t.note) + '</div>' : '') + (canEdit() ? '<div style="margin-top:10px"><button class="btn" id="etrip">' + ic('pencil') + '編輯旅程與匯率</button></div>' : '') + '</div>';
+  h += '<div class="card"><span class="mico" aria-hidden="true">' + ic('home') + '</span><b style="font-size:calc(var(--u)*18px);font-weight:800">我的家</b><div class="sub">每個人各自設定（只有你自己看得到）。匯入行程後，會用它補上家到機場、機場到第一個地點的交通建議。</div>' +
+    '<div class="sub" style="margin-top:6px">' + (S.home ? '目前：' + esc(S.home.label || '') + '（' + S.home.lat.toFixed(4) + ', ' + S.home.lon.toFixed(4) + '）' : '尚未設定') + '</div>' +
+    '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="home1">' + ic('pencil') + (S.home ? '修改位置' : '設定位置') + '</button>' + (S.home ? '<button class="btn danger" id="home0">清除</button>' : '') + '</div></div>';
+  h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">成員（可用 email 登入）</b>' + d.members.map(function (m) { return '<div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span style="min-width:0;word-break:break-all">' + esc(m.email) + '<span class="tag" style="margin-left:6px">' + (m.role === 'owner' ? '擁有者' : m.role === 'editor' ? '可編輯' : '唯讀') + '</span></span>' + (own && m.role !== 'owner' ? '<button class="ib" data-rm="' + esc(m.email) + '" title="移除" aria-label="移除">' + ic('x') + '</button>' : '') + '</div>'; }).join('') +
+    (own ? '<div style="margin-top:12px"><button class="btn" id="addm">' + ic('plus') + '邀請家人</button></div>' : '') + '</div>';
+  h += '<div class="card"><b style="font-size:calc(var(--u)*18px);font-weight:800">匯入／匯出</b><div class="sub">匯出的 JSON 可備份，或在別的旅程匯入。</div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exp">匯出 JSON</button>' + (canEdit() ? '<button class="btn" id="imp2">匯入到這趟旅程</button>' : '') + '</div></div>';
+  h += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="lo2">' + ic('out') + '登出</button>' + (own ? '<button class="btn danger" id="del">' + ic('trash') + '刪除旅程</button>' : '') + '</div>';
+  setWire = function (app) {
+    var q = function (s) { return app.querySelector(s); }, id = S.tripId;
+    if (q('#etrip')) q('#etrip').onclick = function () {
+      form('編輯旅程', [['name', '旅程名稱', 'text', 'w'], ['dest', '目的地', 'text', 'w'], ['start_date', '出發日', 'date'], ['end_date', '回程日', 'date'], ['travelers', '人數', 'number'], ['currency', '主要幣別', 'text'], ['fx', '匯率（每行一個，例如 JPY=0.21）', 'textarea', 'w'], ['note', '備註', 'textarea', 'w']],
+        { name: t.name, dest: t.dest, start_date: t.start_date, end_date: t.end_date, travelers: t.travelers, currency: t.currency, note: t.note, fx: Object.keys(fx).map(function (k) { return k + '=' + fx[k]; }).join('\n') },
+        function (v) { var o = {}; String(v.fx || '').split(/[\n,;]+/).forEach(function (l) { var m = l.trim().match(/^([A-Za-z]{3})\s*=\s*([\d.]+)$/); if (m) o[m[1].toUpperCase()] = Number(m[2]); }); v.fx = o; return api('PATCH', '/api/trips/' + id, v).then(reload); });
+    };
+    if (q('#home1')) q('#home1').onclick = homeForm;
+    if (q('#home0')) q('#home0').onclick = function () { if (confirm('清除我的家？')) api('DELETE', '/api/me/home').then(function () { S.home = null; render(); }).catch(function (e) { toast(e.message); }); };
+    if (q('#addm')) q('#addm').onclick = function () { form('邀請家人', [['email', 'Email', 'email', 'w'], ['role', '權限', 'select:editor=可編輯|viewer=唯讀', 'w']], { role: 'editor' }, function (v) { return api('POST', '/api/trips/' + id + '/members', v).then(reload); }); };
+    Array.prototype.forEach.call(app.querySelectorAll('[data-rm]'), function (b) { b.onclick = function () { if (confirm('移除 ' + b.getAttribute('data-rm') + '？')) api('DELETE', '/api/trips/' + id + '/members/' + encodeURIComponent(b.getAttribute('data-rm'))).then(reload).catch(function (e) { toast(e.message); }); }; });
+    q('#exp').onclick = function () { api('GET', '/api/trips/' + id + '/export').then(function (j) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })); a.download = (t.name || 'trip').replace(/[^\w一-鿿-]+/g, '_') + '.json'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }).catch(function (e) { toast(e.message); }); };
+    if (q('#imp2')) q('#imp2').onclick = function () { importForm(id); };
+    q('#lo2').onclick = function () { api('POST', '/api/auth/logout').then(function () { S.me = null; S.tripId = null; S.d = null; S.trips = null; render(); }); };
+    if (q('#del')) q('#del').onclick = function () { if (confirm('刪除整趟旅程「' + t.name + '」？所有行程、文件、檔案與費用都會消失，無法復原。') && confirm('再確認一次：真的要刪除嗎？')) api('DELETE', '/api/trips/' + id).then(function () { S.tripId = null; S.d = null; loadTrips(); }).catch(function (e) { toast(e.message); }); };
+  };
+  return h;
+}
+
+/* ---------- in-app viewers (PDF through pdf.js served from this site; images with zoom) ---------- */
+var pdfLib = null;
+function overlay(title, extra) {
+  var el = document.createElement('div'); el.className = 'viewer';
+  el.innerHTML = '<div class="vh"><span>' + esc(title) + '</span>' + (extra || '') + '<button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="vb"></div>';
+  document.body.appendChild(el); document.body.style.overflow = 'hidden';
+  var close = function () { el.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', k); }, k = function (e) { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', k); el.querySelector('[data-x]').onclick = close;
+  return { el: el, body: el.querySelector('.vb'), close: close };
+}
+function imageViewer(id, name) {      // v0.5.1: separate zoom-in / zoom-out buttons (Tyler), tap the picture to zoom in, steps of 0.5 between 1x and 4x
+  var o = overlay(name || '圖片', '<button class="ib" data-zo title="縮小" aria-label="縮小">' + ic('zout') + '</button><button class="ib" data-zi title="放大" aria-label="放大">' + ic('zin') + '</button>'), z = 1;
+  o.body.innerHTML = '<img class="big" alt="' + esc(name) + '" src="/api/files/' + id + '">';
+  var im = o.body.querySelector('img'), zi = o.el.querySelector('[data-zi]'), zo = o.el.querySelector('[data-zo]');
+  var apply = function () { im.style.maxWidth = z === 1 ? '100%' : 'none'; im.style.width = z === 1 ? '' : (z * 100) + '%'; zo.disabled = z <= 1; zi.disabled = z >= 4; zo.style.opacity = z <= 1 ? .35 : 1; zi.style.opacity = z >= 4 ? .35 : 1; };
+  zi.onclick = function () { z = Math.min(4, z + 0.5); apply(); }; zo.onclick = function () { z = Math.max(1, z - 0.5); apply(); };
+  im.onclick = function () { z = z >= 4 ? 1 : z + 0.5; apply(); };
+  apply();
+}
+function pdfViewer(id, name) {
+  var o = overlay(name || 'PDF', '<button class="ib" data-zo title="縮小" aria-label="縮小">' + ic('zout') + '</button><button class="ib" data-zi title="放大" aria-label="放大">' + ic('zin') + '</button><a class="ib" href="/api/files/' + id + '?dl=1" download title="下載" aria-label="下載" style="color:#fff">' + ic('dl') + '</a>');
+  o.body.innerHTML = '<div class="vn">載入中…</div>';
+  var scale = 1, doc = null, token = 0;
+  var draw = function () {
+    var my = ++token; o.body.innerHTML = '';
+    var width = Math.min(o.body.clientWidth, 1400) * scale, dpr = Math.min(window.devicePixelRatio || 1, 2.5), chain = Promise.resolve();
+    for (var n = 1; n <= doc.numPages; n++) (function (n) {
+      var cv = document.createElement('canvas'); o.body.appendChild(cv);
+      chain = chain.then(function () { if (my !== token) return; return doc.getPage(n).then(function (pg) {
+        var v0 = pg.getViewport({ scale: 1 }), sc = width / v0.width, v = pg.getViewport({ scale: sc * dpr });
+        cv.width = v.width; cv.height = v.height; cv.style.width = Math.round(v.width / dpr) + 'px'; cv.style.height = Math.round(v.height / dpr) + 'px';
+        return pg.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise;
+      }); });
+    })(n);
+    chain.catch(function () {});
+  };
+  o.el.querySelector('[data-zi]').onclick = function () { scale = Math.min(3, scale + 0.35); if (doc) draw(); };
+  o.el.querySelector('[data-zo]').onclick = function () { scale = Math.max(0.6, scale - 0.35); if (doc) draw(); };
+  (pdfLib || (pdfLib = import('/pdfjs/pdf.min.mjs').then(function (m) { m.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs'; return m; })))
+    .then(function (lib) { return fetch('/api/files/' + id, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('下載失敗'); return r.arrayBuffer(); }).then(function (buf) { return lib.getDocument({ data: buf }).promise; }); })
+    .then(function (d) { doc = d; draw(); })
+    .catch(function (e) { o.body.innerHTML = '<div class="vn">無法在 App 內顯示這個 PDF（' + esc(e.message) + '）。<br><br><a class="btn primary" href="/api/files/' + id + '" target="_blank" rel="noopener">改用瀏覽器開啟</a></div>'; });
+}
+
+/* ---------- forms ---------- */
+function homeForm() {
+  var el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = '<div class="sheet glass glass2" role="dialog" aria-label="設定我的家"><div class="hd"><span>設定我的家</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="bd">' +
+    '<label class="f w">家的地址（輸入後按「查詢位置」）<input id="hq" type="text" placeholder="例如：桃園市中壢區…" value="' + esc(S.home ? S.home.label : '') + '"></label>' +
+    '<div class="w" style="grid-column:1/-1"><button class="btn" id="hfind">' + ic('map') + '查詢位置</button></div><div class="w" id="hres" style="grid-column:1/-1;display:grid;gap:8px"></div>' +
+    '<label class="f">緯度<input id="hla" type="number" step="any" inputmode="decimal" value="' + (S.home ? S.home.lat : '') + '"></label><label class="f">經度<input id="hlo" type="number" step="any" inputmode="decimal" value="' + (S.home ? S.home.lon : '') + '"></label>' +
+    '</div><div class="err" style="padding:0 18px"></div><div class="ft"><button class="btn primary" id="hok">儲存</button><button class="btn" data-x>關閉</button></div></div>';
+  document.body.appendChild(el);
+  var close = function () { el.remove(); }, er = el.querySelector('.err'), q = function (s) { return el.querySelector(s); };
+  Array.prototype.forEach.call(el.querySelectorAll('[data-x]'), function (b) { b.onclick = close; });
+  q('#hfind').onclick = function () {
+    er.textContent = ''; var b = this; b.disabled = true;
+    api('GET', '/api/geocode?q=' + encodeURIComponent(q('#hq').value)).then(function (r) {
+      q('#hres').innerHTML = r.results.length ? r.results.map(function (x, i) { return '<button class="btn" data-pick="' + i + '" style="height:auto;min-height:44px;padding:8px 14px;text-align:left;justify-content:flex-start;border-radius:16px">' + esc(x.label) + '</button>'; }).join('') : '<div class="sub">查不到這個地址，請改填更完整的地址，或直接填座標。</div>';
+      Array.prototype.forEach.call(q('#hres').querySelectorAll('[data-pick]'), function (pb) { pb.onclick = function () { var x = r.results[Number(pb.getAttribute('data-pick'))]; q('#hq').value = x.label; q('#hla').value = x.lat; q('#hlo').value = x.lon; q('#hres').innerHTML = '<div class="sub">已選擇，按「儲存」。</div>'; }; });
+    }).catch(function (e) { er.textContent = e.message; }).then(function () { b.disabled = false; });
+  };
+  q('#hok').onclick = function () {
+    var v = { label: q('#hq').value, lat: Number(q('#hla').value), lon: Number(q('#hlo').value) }; if (!q('#hla').value || !q('#hlo').value) { er.textContent = '請先查詢位置，或填入座標'; return; }
+    this.disabled = true; api('PUT', '/api/me/home', v).then(function () { S.home = { label: v.label, lat: v.lat, lon: v.lon }; close(); toast('已儲存我的家'); render(); }).catch(function (e) { er.textContent = e.message; q('#hok').disabled = false; });
+  };
+}
+function form(title, fields, vals, onSave, extra) {
+  var el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = '<div class="sheet glass glass2" role="dialog" aria-label="' + esc(title) + '"><div class="hd"><span>' + esc(title) + '</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div><div class="bd">' + fields.map(function (f) {
+    var v = vals[f[0]] == null ? '' : vals[f[0]], cls = 'f' + (f[3] === 'w' ? ' w' : ''), inner;
+    if (f[2].indexOf('select:') === 0) inner = '<select name="' + f[0] + '">' + f[2].slice(7).split('|').map(function (o) { var i = o.indexOf('='), k = o.slice(0, i), lb = o.slice(i + 1); return '<option value="' + esc(k) + '"' + (k === String(v) ? ' selected' : '') + '>' + esc(lb) + '</option>'; }).join('') + '</select>';
+    else if (f[2] === 'textarea') inner = '<textarea name="' + f[0] + '">' + esc(v) + '</textarea>';
+    else inner = '<input name="' + f[0] + '" type="' + f[2] + '" value="' + esc(v) + '"' + (f[2] === 'number' ? ' step="any" inputmode="decimal"' : '') + '>';
+    return '<label class="' + cls + '">' + esc(f[1]) + inner + '</label>';
+  }).join('') + '</div><div class="err" style="padding:0 18px"></div><div class="ft">' + (extra ? '<button class="btn danger" data-del>刪除</button><span style="flex:1"></span>' : '') + '<button class="btn primary" data-ok>儲存</button><button class="btn" data-x>關閉</button></div></div>';
+  document.body.appendChild(el);
+  var close = function () { el.remove(); document.removeEventListener('keydown', esc2); }, esc2 = function (e) { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc2);
+  el.addEventListener('mousedown', function (e) { if (e.target === el) close(); });
+  Array.prototype.forEach.call(el.querySelectorAll('[data-x]'), function (b) { b.onclick = close; });
+  var er = el.querySelector('.err'), ok = el.querySelector('[data-ok]');
+  ok.onclick = function () { var v = {}; Array.prototype.forEach.call(el.querySelectorAll('[name]'), function (i) { v[i.name] = i.value; }); ok.disabled = true; er.textContent = ''; Promise.resolve().then(function () { return onSave(v); }).then(close).catch(function (e) { er.textContent = e.message; ok.disabled = false; }); };
+  var del = el.querySelector('[data-del]'); if (del) del.onclick = function () { if (confirm('刪除這筆？')) extra().then(function () { close(); reload(); }).catch(function (e) { er.textContent = e.message; }); };
+  var f1 = el.querySelector('input,textarea'); if (f1 && !('ontouchstart' in window)) f1.focus();
+}
+function itemForm(it) {
+  var isNew = !it.id, kinds = 'select:' + Object.keys(KIND).map(function (k) { return k + '=' + KIND[k]; }).join('|');
+  var imgs = (S.d.files || []).filter(function (f) { return f.mime.indexOf('image/') === 0 && f.mime !== 'image/heic'; });
+  var sel = 'select:=（無）' + imgs.map(function (f) { return '|' + f.id + '=' + f.name.replace(/[|=]/g, ' '); }).join('');
+  var v0 = Object.assign({}, it, { geo: it.lat != null ? it.lat + ', ' + it.lon : '' });
+  form(isNew ? '新增項目' : '編輯項目', [['kind', '類別', kinds], ['status', '狀態', 'select:=無|todo=待辦|booked=已訂|done=已完成'], ['title', '標題', 'text', 'w'], ['date', '日期（住宿＝入住）', 'date'], ['time', '時間', 'time'], ['end_date', '結束日（住宿＝退房）', 'date'], ['end_time', '結束時間', 'time'],
+    ['place', '地點名稱', 'text', 'w'], ['address', '地址', 'text', 'w'], ['geo', '座標（緯度, 經度；用於立體地圖與迷霧路線）', 'text', 'w'], ['phone', '電話', 'tel'], ['ref', '訂位代號／航班', 'text'], ['url', '連結（https://）', 'url', 'w'], ['cost', '費用', 'number'], ['currency', '幣別', 'text'],
+    ['mode', '交通工具（機票／交通項目用；空白＝依標題判斷，預設 Uber）', 'select:=自動判斷|' + MODEOPT, 'w'], ['image_id', '縮圖（先在「文件」上傳圖片）', sel, 'w'], ['note', '備註', 'textarea', 'w']], v0,
+    function (v) {
+      v.cost = v.cost === '' ? null : v.cost; v.mode = v.mode || null; v.image_id = v.image_id || null;
+      var m = String(v.geo || '').match(/(-?\d+(?:\.\d+)?)\s*[, ，]\s*(-?\d+(?:\.\d+)?)/); v.lat = m ? m[1] : null; v.lon = m ? m[2] : null; delete v.geo;
+      return (isNew ? api('POST', '/api/trips/' + S.tripId + '/items', v) : api('PATCH', '/api/items/' + it.id, v)).then(reload);
+    }, isNew ? null : function () { return api('DELETE', '/api/items/' + it.id); });
+}
+function expenseForm(e) {
+  var isNew = !e, t = S.d.trip, v0 = e || { date: new Date().toISOString().slice(0, 10), currency: (Object.keys(JSON.parse(t.fx || '{}'))[0] || t.currency), category: '其他' };
+  form(isNew ? '記一筆費用' : '編輯費用', [['title', '項目', 'text', 'w'], ['amount', '金額', 'number'], ['currency', '幣別', 'text'], ['date', '日期', 'date'], ['category', '分類', 'select:' + CATS.map(function (c) { return c + '=' + c; }).join('|')], ['paid_by', '誰付的', 'text'], ['note', '備註', 'textarea', 'w']], v0,
+    function (v) { return (isNew ? api('POST', '/api/trips/' + S.tripId + '/expenses', v) : api('PATCH', '/api/expenses/' + e.id, v)).then(reload); }, isNew ? null : function () { return api('DELETE', '/api/expenses/' + e.id); });
+}
+function importForm(tripId) {
+  form('匯入到這趟旅程', [['json', '貼上 JSON（格式：{"items":[…],"expenses":[…]}）', 'textarea', 'w']], {}, function (v) {
+    var j; try { j = JSON.parse(v.json); } catch (e) { throw new Error('不是有效的 JSON'); }
+    return api('POST', '/api/trips/' + tripId + '/import', j).then(function (r) { toast('已匯入 ' + r.items + ' 項行程、' + r.expenses + ' 筆費用'); return reload(); });
+  });
+}
+
+/* ---------- data ---------- */
+function reload() { return api('GET', '/api/trips/' + S.tripId).then(function (d) { S.d = d; render(); }).catch(function (e) { if (e.message !== 'login') toast(e.message); }); }
+function openTrip(id) { S.tripId = id; S.d = null; S.tab = 'plan'; render(); return reload(); }
+function loadTrips() { S.trips = null; render(); return api('GET', '/api/trips').then(function (r) { S.trips = r.trips; render(); if (r.trips.length === 1 && !S.seen) { S.seen = 1; openTrip(r.trips[0].id); } }).catch(function () {}); }
+function boot() { api('GET', '/api/me').then(function (r) { S.me = r.email; api('GET', '/api/me/home').then(function (h) { S.home = h.home; if (S.d) render(); }).catch(function () {}); loadTrips(); }).catch(function () { S.me = null; render(); }); }
+boot();
+</script>
+</body>
+</html>

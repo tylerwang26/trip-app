@@ -1,0 +1,1 @@
+{"name":"trip-app","private":true,"version":"0.1.0","type":"module","scripts":{"dev":"wrangler dev --local --port 8799 --ip 127.0.0.1","deploy":"wrangler deploy","test":"node scripts/test.mjs"},"devDependencies":{"wrangler":"^4"},"dependencies":{"pdfjs-dist":"^4.10.38"}}

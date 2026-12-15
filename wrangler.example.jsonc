@@ -1,0 +1,19 @@
+{
+  // trip-app: 旅遊管理 (Tyler Artifacts).  Deploy: npx wrangler deploy   ·   DB: npx wrangler d1 migrations apply trip-app --remote
+  // Secret (Tyler sets it): npx wrangler secret put RESEND_API_KEY
+  "name": "trip-app",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "trip-app", "database_id": "<YOUR_D1_DATABASE_ID>", "migrations_dir": "migrations" }
+  ],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "trip-app-files" }],
+  "vars": {
+    "MAIL_FROM": "Trip <noreply@your-domain.example>",
+    "ADMIN_EMAILS": "you@example.com"
+  }
+}
+

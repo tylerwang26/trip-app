@@ -1,0 +1,10 @@
+node_modules
+.wrangler
+.dev.vars
+*.log
+# private: real deployment config, trip data, agency files, generated booklet, trip-specific scripts
+wrangler.jsonc
+seed/
+assets/
+scripts/geocode.py
+scripts/make_booklet.py
