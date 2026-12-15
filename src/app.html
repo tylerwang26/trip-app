@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.21 2026-12-15 (v0.21 AI 詢問框: 浮動 AI 按鈕 → 底部對話框，問行程附近的店／商品是否有賣，AI 只提議地點卡片，按「加入行程」才寫入（可復原）；後端 src/ask.js: places_near=OpenStreetMap Overpass、web_search、get_itinerary、propose_item; v0.20.2 首頁預設行程列表（不再自動進入唯一行程）、App 圖示改藍天白雲＋紅色行李箱; v0.20.1 退稅指南卡片預設收合; v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.21.1 2026-12-15 (v0.21.1 AI 詢問改串流回傳（狀態＋心跳，連線不再閒置）、45 秒總時限可給部分答案、地圖查詢並行、網路中斷顯示重試鈕; v0.21 AI 詢問框: 浮動 AI 按鈕 → 底部對話框，問行程附近的店／商品是否有賣，AI 只提議地點卡片，按「加入行程」才寫入（可復原）；後端 src/ask.js: places_near=OpenStreetMap Overpass、web_search、get_itinerary、propose_item; v0.20.2 首頁預設行程列表（不再自動進入唯一行程）、App 圖示改藍天白雲＋紅色行李箱; v0.20.1 退稅指南卡片預設收合; v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -1553,12 +1553,44 @@ function askProposalHtml(p, mi, pi) {
 function askMsgHtml(m, mi) {
   if (m.role === 'user') return '<div class="amsg me">' + esc(m.text) + '</div>';
   var h = '<div class="amsg ai' + (m.err ? ' err' : '') + '">' + esc(m.text);
+  if (m.retry) h += '<div class="askact"><button class="btn primary" data-ask-retry="1">' + ic('undo') + '重試</button></div>';
   if (m.needLoc) h += '<div class="askact"><button class="btn primary" data-ask-loc="allow">' + ic('locate') + '允許定位並重問</button><button class="btn" data-ask-loc="no">改用行程地點</button></div><div class="sub">位置只用這一次，不會儲存。</div>';
   if (m.usedPlaces && !m.needLoc && !ASK.loc) h += '<div class="askact"><button class="btn" data-ask-loc="allow" data-redo="1">' + ic('locate') + '改用我目前的位置重找</button></div>';
   if (m.sources && m.sources.length) h += '<div class="links">' + m.sources.map(function (s) { return '<a class="lk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title.slice(0, 24)) + '</a>'; }).join('') + '</div>';
   h += '</div>';
   (m.proposals || []).forEach(function (p, pi) { h += askProposalHtml(p, mi, pi); });
   return h;
+}
+/* v0.21.1: the answer arrives as an NDJSON stream (status lines + keepalive pings + one final line); a dropped connection becomes a message with a retry button */
+function askStream(payload, onStatus) {
+  return new Promise(function (resolve, reject) {
+    var ctl = new AbortController(), buf = '', NL = String.fromCharCode(10), done = false, idle;
+    var bump = function () { clearTimeout(idle); idle = setTimeout(function () { ctl.abort(); }, 30000); };      // the server pings every 4 s, so 30 s of silence = the connection is dead
+    var fail = function () { clearTimeout(idle); if (done) return; done = true; var er = new Error('network'); er.net = true; reject(er); };
+    bump();
+    fetch('/api/trips/' + S.tripId + '/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ stream: true }, payload)), credentials: 'same-origin', signal: ctl.signal }).then(function (r) {
+      var ct = r.headers.get('content-type') || '';
+      if (ct.indexOf('ndjson') < 0 || !r.body || !r.body.getReader) {
+        return r.json().then(function (j) { clearTimeout(idle); done = true; if (r.status === 401) { S.me = null; render(); return reject(new Error('login')); } if (!r.ok || j.ok === false) return reject(new Error(j.error || ('錯誤 ' + r.status))); resolve(j); });
+      }
+      var rd = r.body.getReader(), dec = new TextDecoder();
+      var pump = function () {
+        return rd.read().then(function (x) {
+          if (x.done) { if (!done) fail(); return; }
+          bump(); buf += dec.decode(x.value, { stream: true });
+          var lines = buf.split(NL); buf = lines.pop();
+          lines.forEach(function (ln) {
+            if (!ln || done) return; var o; try { o = JSON.parse(ln); } catch (e) { return; }
+            if (o.t === 'status') onStatus(o.text);
+            else if (o.t === 'done') { done = true; clearTimeout(idle); resolve(o); }
+            else if (o.t === 'error') { done = true; clearTimeout(idle); reject(new Error(o.error)); }
+          });
+          return pump();
+        });
+      };
+      return pump();
+    }).catch(fail);
+  });
 }
 function openAsk() {
   if (ASK.tripId !== S.tripId) { ASK.tripId = S.tripId; ASK.msgs = []; ASK.loc = null; ASK.busy = false; }
@@ -1577,7 +1609,7 @@ function openAsk() {
   $('[data-x]', el).onclick = close;
   var draw = function () {
     var h = ASK.msgs.length ? ASK.msgs.map(askMsgHtml).join('') : '<div class="empty">' + ic('sparkles') + '<div>問我行程相關的問題，例如附近有什麼店。<br>找到的地點會變成卡片，按「加入行程」才會寫進去。</div></div>';
-    if (ASK.busy) h += '<div class="amsg ai"><span class="spin"></span> 查詢中…（約 10–40 秒）</div>';
+    if (ASK.busy) h += '<div class="amsg ai"><span class="spin"></span> ' + esc(ASK.status || '查詢中…') + '（約 10–40 秒）</div>';
     $('#askchips', el).hidden = ASK.msgs.length > 0; body.innerHTML = h; body.scrollTop = body.scrollHeight; $('#asksend', el).disabled = ASK.busy;
   };
   var send = function (text, opts) {
@@ -1587,9 +1619,13 @@ function openAsk() {
     var hist = ASK.msgs.filter(function (m) { return !m.err && !m.needLoc; }).slice(0, -1).slice(-6).map(function (m) { return { role: m.role, text: m.text }; });
     var payload = { question: text, history: hist };
     if (ASK.loc) payload.loc = ASK.loc; if (opts.noLoc) payload.no_loc = true;
-    api('POST', '/api/trips/' + S.tripId + '/ask', payload).then(function (r) {
-      ASK.busy = false; ASK.msgs.push({ role: 'ai', text: r.answer || '', proposals: r.proposals || [], sources: r.sources || [], needLoc: !!r.need_location, usedPlaces: !!(r.used && r.used.places) }); draw();
-    }).catch(function (e) { ASK.busy = false; if (e.message === 'login') return; ASK.msgs.push({ role: 'ai', text: '問不成：' + e.message, err: true }); draw(); });
+    ASK.status = '';
+    askStream(payload, function (t) { ASK.status = t; draw(); }).then(function (r) {
+      ASK.busy = false; ASK.status = ''; ASK.msgs.push({ role: 'ai', text: r.answer || '', proposals: r.proposals || [], sources: r.sources || [], needLoc: !!r.need_location, usedPlaces: !!(r.used && r.used.places) }); draw();
+    }).catch(function (e) {
+      ASK.busy = false; ASK.status = ''; if (e.message === 'login') return;
+      ASK.msgs.push({ role: 'ai', text: e.net ? '連線中斷了，沒有收到答案（手機切到背景、訊號不穩或網路太慢都會這樣）。你的問題還在，按「重試」再問一次。' : '問不成：' + e.message, err: true, retry: true, noLoc: !!opts.noLoc }); draw();
+    });
     q.value = ''; q.style.height = '';
   };
   $('#askform', el).onsubmit = function (e) { e.preventDefault(); send(q.value); };
@@ -1598,6 +1634,7 @@ function openAsk() {
   $('#askchips', el).onclick = function (e) { var b = e.target.closest('[data-chip]'); if (b) send(ASK_CHIPS[Number(b.getAttribute('data-chip'))]); };
   body.onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
+    if (b.getAttribute('data-ask-retry')) { var em = ASK.msgs.filter(function (m) { return m.retry; }).pop(); ASK.msgs = ASK.msgs.filter(function (m) { return !m.retry; }); send(ASK.last, { retry: true, noLoc: em && em.noLoc }); return; }
     var loc = b.getAttribute('data-ask-loc'), add = b.getAttribute('data-ask-add'), skip = b.getAttribute('data-ask-skip'), undo = b.getAttribute('data-ask-undo');
     if (loc === 'no') { ASK.msgs.forEach(function (m) { m.needLoc = false; }); send(ASK.last, { retry: true, noLoc: true }); }
     else if (loc === 'allow') {

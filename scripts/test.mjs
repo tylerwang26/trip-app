@@ -78,4 +78,16 @@ await t('runAsk: Overpass failure is reported to the model as data, not thrown',
     callModel: async (b) => { if (!b.input.some((x) => x.type === 'function_call_output')) return { output: [fc('places_near', { lat: 35, lon: 136, category: 'cafe' }, 'p')] }; second = b.input.at(-1).output; return { output: [msg('暫時查不到')] }; } });
   assert.match(second, /暫時失敗/); assert.equal(r.answer, '暫時查不到');
 });
+await t('runAsk: out of time -> partial answer with what was found, not an exception', async () => {
+  let k = 0;
+  const r = await runAsk({}, { trip, items, today: '2027-01-03', question: 'q', history: [] }, { budgetMs: 3100, overpass: async () => OP,
+    callModel: async () => { k++; if (k === 1) return { output: [fc('places_near', { lat: 35.17, lon: 136.88, category: 'convenience' }, 'a')] }; await new Promise((res) => setTimeout(res, 200)); return { output: [fc('propose_item', { osm_ref: 'node/1', why: 'w' }, 'b')] }; } });
+  assert.equal(r.partial, true); assert.match(r.answer, /時間不夠/);
+});
+await t('runAsk: status callback and parallel places_near in one round', async () => {
+  const seen = []; let k = 0;
+  const r = await runAsk({}, { trip, items, today: '2027-01-03', question: 'q', history: [] }, { onStatus: (x) => seen.push(x), overpass: async () => OP,
+    callModel: async () => (++k === 1 ? { output: [fc('places_near', { lat: 35.17, lon: 136.88, category: 'convenience' }, 'a'), fc('places_near', { lat: 35.17, lon: 136.88, category: 'cafe' }, 'b')] } : { output: [msg('ok')] }) });
+  assert.equal(r.used.places, 2); assert.ok(seen.some((x) => /查地圖/.test(x))); assert.equal(r.answer, 'ok');
+});
 console.log(n + ' tests passed');

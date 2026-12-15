@@ -7,6 +7,7 @@
 export const MAX_ROUNDS = 7;          // model calls per question
 export const MAX_NET_TOOLS = 6;       // places_near + web_search calls per question
 export const MAX_PROPOSALS = 4;
+export const BUDGET_MS = 45000;        // v0.21.1: whole question must finish (or hand back what it has) within ~45 s
 const OVERPASS = ['https://overpass.openstreetmap.fr/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];       // public mirrors are often busy: try them in turn (checked 2026-12-15: .fr answered, mail.ru / overpass-api.de timed out)
 const UA = 'trip-app/0.21 (private family trip planner; contact via the site owner)';
 const PLACE_KINDS = ['spot', 'meal', 'event', 'todo'];
@@ -90,18 +91,20 @@ async function overpass(env, built, deps) {
   if (deps.overpass) return deps.overpass(built);
   const cacheKey = new Request('https://trip-app.invalid/overpass/' + encodeURIComponent(built.key));
   try { const hit = await caches.default.match(cacheKey); if (hit) return await hit.json(); } catch { /* no cache in this environment */ }
-  const errs = [];
-  for (const url of OVERPASS) {
-    try {
-      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA }, body: 'data=' + encodeURIComponent(built.q), signal: AbortSignal.timeout(9000) });
-      if (!r.ok) { errs.push(new URL(url).hostname.split('.').slice(-2, -1)[0] + ' HTTP ' + r.status); continue; }
-      const j = await r.json(); if (!j || !Array.isArray(j.elements)) { errs.push('bad answer'); continue; }
-      try { await caches.default.put(cacheKey, new Response(JSON.stringify(j), { headers: { 'cache-control': 'max-age=21600', 'content-type': 'application/json' } })); } catch { /* ignore */ }
-      return j;
-    } catch (e) { errs.push(new URL(url).hostname.split('.').slice(-2, -1)[0] + ' ' + String(e && e.message || e).slice(0, 40)); }
-  }
+  const errs = [], nm = (u) => new URL(u).hostname.split('.').slice(-2, -1)[0];
+  try {                                      // v0.21.1: all mirrors at once, first valid answer wins (was one after another, up to 9 s each)
+    const j = await Promise.any(OVERPASS.map(async (url) => {
+      let r; try { r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA }, body: 'data=' + encodeURIComponent(built.q), signal: AbortSignal.timeout(7000) }); } catch (e) { throw new Error(nm(url) + ' ' + String(e && e.message || e).slice(0, 40)); }
+      if (!r.ok) throw new Error(nm(url) + ' HTTP ' + r.status);
+      let x; try { x = await r.json(); } catch { throw new Error(nm(url) + ' not json'); }
+      if (!x || !Array.isArray(x.elements)) throw new Error(nm(url) + ' bad answer');
+      return x;
+    }));
+    try { await caches.default.put(cacheKey, new Response(JSON.stringify(j), { headers: { 'cache-control': 'max-age=21600', 'content-type': 'application/json' } })); } catch { /* ignore */ }
+    return j;
+  } catch (e) { for (const x of (e && e.errors) || [e]) errs.push(String(x && x.message || x).slice(0, 50)); }
   try {
-    const r = await fetch(nominatimUrl(built), { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+    const r = await fetch(nominatimUrl(built), { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
     if (r.ok) {
       const lim = built.radius_m, j = { elements: nominatimToElements(await r.json()).filter((e) => distM(built.lat, built.lon, e.lat, e.lon) <= lim), source: 'nominatim' };
       try { await caches.default.put(cacheKey, new Response(JSON.stringify(j), { headers: { 'cache-control': 'max-age=21600', 'content-type': 'application/json' } })); } catch { /* ignore */ }
@@ -180,8 +183,8 @@ function textOf(out) {
   return { text: texts.join('\n').trim(), cites };
 }
 
-async function callResponses(env, body) {
-  const r = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OPENAI_API_KEY }, body: JSON.stringify(body), signal: AbortSignal.timeout(50000) });
+async function callResponses(env, body, ms) {
+  const r = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OPENAI_API_KEY }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms || 40000) });
   if (!r.ok) { const e = new Error('OpenAI ' + r.status + ' ' + String(await r.text().catch(() => '')).slice(0, 200)); e.status = r.status; throw e; }
   return r.json();
 }
@@ -190,12 +193,12 @@ export function hasAskProvider(env) { return !!env.OPENAI_API_KEY; }
 
 // ctx: { trip, items, today, loc, noLoc, question, history }
 export async function runAsk(env, ctx, deps = {}) {
-  const model = env.ASK_MODEL || 'gpt-4.1', call = deps.callModel || ((b) => callResponses(env, b));
+  const model = env.ASK_MODEL || 'gpt-4.1', call = deps.callModel || ((b, ms) => callResponses(env, b, ms)), say = (t) => { try { deps.onStatus && deps.onStatus(t); } catch { /* ignore */ } };
   const st = { seen: new Map(), proposals: [], trip: ctx.trip, items: ctx.items }, cites = [], used = { places: 0, web: 0, rounds: 0, errors: [] };
   const input = [];
   for (const h of (ctx.history || []).slice(-6)) if (h && (h.role === 'user' || h.role === 'assistant') && typeof h.text === 'string' && h.text.trim()) input.push({ role: h.role, content: h.text.slice(0, 1200) });
   input.push({ role: 'user', content: contextText(ctx) + '\n\n問題：' + String(ctx.question).slice(0, 500) });
-  let needLocation = false, answer = '', lastModel = model, deadline = Date.now() + 100000;
+  let needLocation = false, answer = '', lastModel = model, deadline = Date.now() + (deps.budgetMs || BUDGET_MS), partial = false;
   const runTool = async (name, args) => {
     if (name === 'get_itinerary') return { items: ctx.items.filter((i) => i.kind !== 'doc').slice(0, 150).map(nearbyItem) };
     if (name === 'request_location') { if (ctx.loc) return { note: '使用者位置已提供，請直接使用。' }; needLocation = true; return { note: '已請瀏覽器取得位置；本輪結束，請簡短告訴使用者需要位置。' }; }
@@ -213,12 +216,16 @@ export async function runAsk(env, ctx, deps = {}) {
   };
   for (let round = 0; round < MAX_ROUNDS; round++) {
     used.rounds++;
-    const last = round === MAX_ROUNDS - 1 || used.places + used.web >= MAX_NET_TOOLS + 2;
-    const tools = [...TOOLS]; if (used.places + used.web < MAX_NET_TOOLS && !deps.noWeb) tools.push({ type: 'web_search', search_context_size: 'low' });
+    const remain = deadline - Date.now();
+    const last = round === MAX_ROUNDS - 1 || used.places + used.web >= MAX_NET_TOOLS + 2 || (round > 0 && remain < 9000);      // little time left: no more tools, just answer with what we have
+    const tools = [...TOOLS]; if (used.places + used.web < MAX_NET_TOOLS && !deps.noWeb && !last) tools.push({ type: 'web_search', search_context_size: 'low' });
     const body = { model, instructions: SYSTEM, input, tools, tool_choice: last ? 'none' : 'auto', store: false, max_output_tokens: 1400, temperature: 0.2 };
-    if (Date.now() > deadline) throw Object.assign(new Error('timeout'), { timeout: true });
-    let res; try { res = await call(body); } catch (e) {
-      if (round === 0 && e.status === 404 && !env.ASK_MODEL && !deps.callModel) { body.model = 'gpt-4o'; res = await call(body); } else throw e;
+    if (remain < 3000) { if (round === 0) throw Object.assign(new Error('timeout'), { timeout: true }); partial = true; break; }
+    say(round === 0 ? '理解問題中…' : last ? '整理答案中…' : '搜尋網路／整理資料中…');
+    let res; try { res = await call(body, Math.max(6000, Math.min(35000, remain - 1000))); } catch (e) {
+      if (round === 0 && e.status === 404 && !env.ASK_MODEL && !deps.callModel) { body.model = 'gpt-4o'; res = await call(body, Math.max(6000, Math.min(35000, remain - 1000))); }
+      else if (round > 0 && (st.proposals.length || used.places)) { partial = true; used.errors.push('model: ' + String(e.message).slice(0, 80)); break; }       // keep what we found
+      else throw Object.assign(e, { timeout: /timeout|abort/i.test(String(e && (e.name + e.message))) });
     }
     lastModel = res.model || model;
     const out = res.output || [], t = textOf(out); cites.push(...t.cites); if (t.text) answer = t.text;
@@ -229,9 +236,14 @@ export async function runAsk(env, ctx, deps = {}) {
       else if (it.type === 'function_call') input.push({ type: 'function_call', call_id: it.call_id, name: it.name, arguments: it.arguments });
     }
     if (!calls.length) break;
-    for (const c of calls) {
-      let a = {}; try { a = JSON.parse(c.arguments || '{}'); } catch { /* empty */ }
-      let r; try { r = await runTool(c.name, a && typeof a === 'object' ? a : {}); } catch (e) { r = { error: 'tool failed' }; }
+    const results = new Map();
+    const parsed = calls.map((c) => { let a = {}; try { a = JSON.parse(c.arguments || '{}'); } catch { /* empty */ } return { c, a: a && typeof a === 'object' ? a : {} }; });
+    const exec = async ({ c, a }) => { try { results.set(c.call_id, await runTool(c.name, a)); } catch (e) { results.set(c.call_id, { error: 'tool failed' }); } };
+    const maps = parsed.filter((x) => x.c.name === 'places_near'); if (maps.length) say('查地圖中…（OpenStreetMap）');
+    await Promise.all(maps.map(exec));                                      // v0.21.1: map lookups of one round run in parallel
+    for (const x of parsed) if (x.c.name !== 'places_near') await exec(x);
+    for (const { c, a } of parsed) {
+      const r = results.get(c.call_id);
       if (r && r.error) used.errors.push(c.name + ': ' + String(r.error).slice(0, 100) + ' ' + JSON.stringify(a).slice(0, 160));
       input.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(r).slice(0, 12000) });
     }
@@ -242,10 +254,11 @@ export async function runAsk(env, ctx, deps = {}) {
     if (round === MAX_ROUNDS - 1) break;
   }
   if (!answer && !needLocation) answer = st.proposals.length ? '我找到幾個地點，請看下面的卡片。' : '我這次沒有查到結果，也不想亂猜。可以換個說法或放大範圍再問一次。';
+  if (partial) answer = (answer ? answer + '\n' : '') + '（查詢時間不夠，以上是目前找到的結果；要更完整可以再問一次。）';
   answer = answer.replace(/\b(propose_item|places_near|web_search|get_itinerary|request_location)\b/g, '').replace(/ +\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();      // tool names must never show up in the answer
   const seenUrl = new Set(), sources = [];
   for (const c of cites) if (!seenUrl.has(c.url)) { seenUrl.add(c.url); sources.push(c); }
-  return { answer, proposals: st.proposals, sources: sources.slice(0, 6), need_location: needLocation, used, model: lastModel };
+  return { answer, proposals: st.proposals, sources: sources.slice(0, 6), need_location: needLocation, partial, used, model: lastModel };
 }
 
 export const _test = { TOOLS, SYSTEM, CATS, BRANDS, contextText };

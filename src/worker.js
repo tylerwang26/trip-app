@@ -462,6 +462,17 @@ async function route(req, env) {
       const ctx = { trip: t, items: its.results, today: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), question, noLoc: !!b.no_loc,
         loc: hasLoc ? { lat: Math.round(la * 1000) / 1000, lon: Math.round(lo * 1000) / 1000 } : null,           // rounded to ~100 m, never stored
         history: Array.isArray(b.history) ? b.history.slice(-6).map((h) => ({ role: h && h.role, text: str(h && h.text, 1200) })) : [] };
+      if (b.stream === true) {                           // v0.21.1: NDJSON stream (status lines + keepalive pings + one final line) so a phone connection never sits idle
+        const NL = String.fromCharCode(10), { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder();
+        const send = (o) => w.write(enc.encode(JSON.stringify(o) + NL)).catch(() => {});
+        const ka = setInterval(() => { send({ t: 'ping' }); }, 4000);
+        (async () => {
+          try { await send({ t: 'status', text: '開始查詢…' }); const r = await runAsk(env, ctx, { onStatus: (x) => { send({ t: 'status', text: x }); } }); await send({ t: 'done', ok: true, role, ...r }); }
+          catch (e) { console.log('ask error', e && e.message); await send({ t: 'error', error: e && e.timeout ? 'AI 想太久了，請換個問法再試一次' : 'AI 服務暫時失敗，請稍後再試' }); }
+          finally { clearInterval(ka); w.close().catch(() => {}); }
+        })();
+        return new Response(readable, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' } });
+      }
       try { return json({ ok: true, role, ...(await runAsk(env, ctx)) }); }
       catch (e) { console.log('ask error', e && e.message); return bad(e && e.timeout ? 'AI 想太久了，請換個問法再試一次' : 'AI 服務暫時失敗，請稍後再試', 502); }
     }
