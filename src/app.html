@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="旅遊管理">
 <style>
-/* trip-app v0.20.2 2026-12-15 (v0.20.2 首頁預設行程列表（不再自動進入唯一行程）、App 圖示改藍天白雲＋紅色行李箱; v0.20.1 退稅指南卡片預設收合; v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
+/* trip-app v0.21 2026-12-15 (v0.21 AI 詢問框: 浮動 AI 按鈕 → 底部對話框，問行程附近的店／商品是否有賣，AI 只提議地點卡片，按「加入行程」才寫入（可復原）；後端 src/ask.js: places_near=OpenStreetMap Overpass、web_search、get_itinerary、propose_item; v0.20.2 首頁預設行程列表（不再自動進入唯一行程）、App 圖示改藍天白雲＋紅色行李箱; v0.20.1 退稅指南卡片預設收合; v0.20 退稅預估 (計算機「退稅」分頁：未稅門檻、同店同日累計、預估退稅額與手續費；規則資料化，目前日本 2026/11 起退款制) + 退稅指南 + 地點彈窗附近免稅店 (OpenStreetMap 品牌分店，離線可用); v0.19 旅遊計算機 (外幣<->台幣、銀行牌價、稅／折扣／分攤／刷卡費、歷史紀錄可記為費用) + 旅遊發票 (拍照 AI 辨識記帳，可保留照片); v0.18 more banks; v0.17 bank exchange rates (臺灣銀行／玉山) per-user bank choice, apply to trip; v0.16 admin 權限管理: who can see which trip; v0.15 calendar subscription (ICS) link per trip on the home list; v0.14 owner can change a member's role (可編輯/唯讀) in 設定; v0.13 login requests from non-members are queued, admins get a mail and approve in 設定; v0.11 iOS installed app: fog map opens in Safari / copy link; v0.8 item photos + links, v0.9 補代表照片 via Wikipedia, 迷霧按鈕搬到設定) — base v0.3 — Liquid Glass tokens trimmed from Tyler's liquid-glass-ui skill (glass = floating controls, content = opaque paper).
    v0.3 (Tyler: 老人家眼睛不好): every font size is calc(var(--u) * N px); --u is 1.0 / 1.18 / 1.36 by the 字級 button (kept in localStorage), default is the large step. Titles are bold. */
 :root{--u:1.18;--bg:#eef0f6;--paper:#fff;--ink:#15171c;--sub:#4b5160;--line:rgba(20,24,40,.12);--accent:#3f5ae6;--primary1:#4862ea;--primary2:#7c4dea;--danger:#d93a40;--ok:#1f8a54;--warn:#a86405;
 --glass:rgba(255,255,255,.7);--glass-strong:rgba(255,255,255,.92);--rim:rgba(20,24,40,.12);--hi:rgba(255,255,255,.9);--lo:rgba(20,24,40,.06);--well:rgba(20,24,40,.08);--shadow:0 6px 24px rgba(30,40,80,.14);--field:rgba(20,24,40,.06);--amb1:rgba(79,108,247,.18);--amb2:rgba(236,121,196,.14);--amb3:rgba(80,200,160,.14)}
@@ -76,6 +76,22 @@ textarea{min-height:90px;resize:vertical}input:focus,select:focus,textarea:focus
 .msel{width:auto;min-height:calc(var(--u)*36px);padding:4px 10px;border-radius:999px;font-size:max(16px,calc(var(--u)*14px));font-weight:600}
 .card.leg{border:1.5px dashed var(--line);box-shadow:none;background:transparent}
 @media (max-width:520px){.sheet .bd{grid-template-columns:1fr}.scrim{align-items:flex-end;padding:0}.sheet{border-radius:24px 24px 0 0;max-height:92dvh}}
+/* v0.21 AI 詢問框 (2026-12-15): bottom sheet on phones, FAB above the + button */
+.fab.ask{width:52px;height:52px;right:21px;bottom:calc(14px + 62px + 12px + env(safe-area-inset-bottom))}.fab.ask svg{width:24px;height:24px;stroke-width:2}
+.sheet.askp{display:flex;flex-direction:column;height:min(86dvh,720px);overflow:hidden}.askp .hd .mico{margin:0;flex:none}.askp .hd span:not(.mico){flex:1}
+.askbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 14px 6px;display:flex;flex-direction:column;gap:10px}
+.askbody .empty{padding:24px 6px}.askbody .empty svg.i{width:32px;height:32px;color:var(--accent);margin-bottom:8px}
+.amsg{max-width:92%;padding:10px 14px;border-radius:18px;font-size:calc(var(--u)*15px);white-space:pre-wrap;word-break:break-word;line-height:1.55}
+.amsg.me{align-self:flex-end;background:var(--well);box-shadow:inset 0 1px 4px var(--lo)}.amsg.ai{align-self:flex-start;background:var(--paper);box-shadow:0 0 0 1px var(--line)}.amsg.err{color:var(--danger)}
+.pcard{margin:0;padding:12px 14px}.pcard .row{align-items:flex-start}.pcard .mico{flex:none;margin-right:0}.askver{font-size:calc(var(--u)*13px);margin-top:4px}
+.askact{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.askact .btn{height:calc(var(--u)*42px);padding:0 16px}.askpick{display:flex;gap:8px;margin-top:10px}.askpick select{flex:1;min-width:0}.askpick input{flex:1;min-width:0}
+.askft{padding:6px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--glass-strong)}
+.chips[hidden]{display:none}.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 6px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:0;border-radius:999px;height:36px;padding:0 14px;background:var(--well);font-weight:600;font-size:calc(var(--u)*14px);cursor:pointer;white-space:nowrap}
+.askpriv{font-size:calc(var(--u)*12px);margin:0 0 6px;white-space:normal}
+.askin{display:flex;gap:8px;align-items:flex-end}.askin textarea{flex:1;min-height:calc(var(--u)*46px);max-height:120px;resize:none;border-radius:18px;padding:11px 14px}
+.askin .send{background:linear-gradient(135deg,var(--primary1),var(--primary2));color:#fff;box-shadow:none}.askin .send:disabled{opacity:.4}
+@media (max-width:520px){.sheet.askp{height:88dvh}.fab.ask{right:16px;width:52px}}
 /* v0.19 calculator + receipt */
 .calc{max-width:440px}.calc .hd{gap:8px}
 .cdisp{margin:12px 14px 0;padding:10px 16px 12px;border-radius:18px;background:var(--field);text-align:right;overflow:hidden}
@@ -142,6 +158,10 @@ var ICON = { // Lucide, stroke 2
   home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   zin: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>', zout: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M8 11h6"/>', dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>', route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   taxfree: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m15 9-6 6"/><path d="M9 9h.01"/><path d="M15 15h.01"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
+  send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+  pin: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
   locate: '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>'
 };
 var ic = function (n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>'; };
@@ -365,9 +385,9 @@ function tripView(app) {
   setWire = null;                       // only the 設定 tab installs one while it renders
   var body = { plan: planTab, book: bookTab, docs: docsTab, spots: spotsTab, cost: costTab, set: setTab }[S.tab](d);
   app.innerHTML = '<header class="top glass"><button class="ib" id="bk" title="返回" aria-label="返回">' + ic('back') + '</button><h1>' + esc(t.name) + '<small>' + esc(t.dest) + (t.start_date ? '・' + md(t.start_date) + '（' + wd(t.start_date) + '）–' + md(t.end_date) + '（' + wd(t.end_date) + '）' : '') + (d.role === 'viewer' ? '・唯讀' : '') + '</small></h1><button class="ib" id="calcb" title="旅遊計算機" aria-label="旅遊計算機">' + ic('calculator') + '</button>' + fsBtn() + '</header>' +
-    '<main>' + body + '</main>' + (canEdit() && S.tab !== 'set' ? '<button class="fab glass" id="fab" title="新增" aria-label="新增">' + ic('plus') + '</button>' : '') +
+    '<main>' + body + '</main><button class="fab ask glass" id="askfab" title="AI 詢問" aria-label="AI 詢問">' + ic('sparkles') + '</button>' + (canEdit() && S.tab !== 'set' ? '<button class="fab glass" id="fab" title="新增" aria-label="新增">' + ic('plus') + '</button>' : '') +
     '<nav class="tabs glass">' + tabs.map(function (x) { return '<button data-tab="' + x[0] + '" class="' + (S.tab === x[0] ? 'on' : '') + '">' + ic(x[1]) + x[2] + '</button>'; }).join('') + '</nav>';
-  fsWire(); $('#calcb').onclick = function () { openCalc(); };
+  fsWire(); $('#calcb').onclick = function () { openCalc(); }; $('#askfab').onclick = openAsk;
   $('#bk').onclick = function () { S.tripId = null; S.d = null; loadTrips(); };
   Array.prototype.forEach.call(app.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { S.tab = b.getAttribute('data-tab'); render(); window.scrollTo(0, 0); }; });
   var fab = $('#fab'); if (fab) fab.onclick = function () { var k = { plan: 'event', book: 'flight', docs: 'doc', spots: 'spot' }[S.tab]; if (S.tab === 'cost') expenseForm(null); else itemForm({ kind: k, date: S.tab === 'plan' || S.tab === 'spots' ? t.start_date : null }); };
@@ -1500,6 +1520,105 @@ function scanOne(file, idx, total) {
 }
 
 /* ---------- data ---------- */
+/* ---------- v0.21 2026-12-15: AI 詢問框 — chat sheet per trip; the AI only PROPOSES places, nothing is written until 加入行程 is tapped ---------- */
+var ASK = { tripId: null, msgs: [], loc: null, busy: false, last: null };
+var ASK_CHIPS = ['我想+1個行程：便利商店裡的日清冷泡麵，最近的哪裡有賣？', '飯店附近有拉麵店嗎？', '高山有什麼伴手禮可以退稅？'];
+function askDays() {
+  var t = S.d.trip, out = [], d = t.start_date; if (!d || !t.end_date) return out;
+  for (var i = 0; i < 60 && d <= t.end_date; i++) { out.push(d); d = addDays(d, 1); }
+  return out;
+}
+function askDefaultDay(p) {
+  var days = askDays(), today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  if (p.date && days.indexOf(p.date) >= 0) return p.date;
+  if (days.indexOf(today) >= 0) return today;
+  return days[0] || '';
+}
+function askProposalHtml(p, mi, pi) {
+  var days = askDays(), def = p.added ? p.added.date : askDefaultDay(p), g = 'https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lon;
+  var from = p.from ? '離「' + esc(p.from) + '」約 ' + p.dist_m + ' m' : '約 ' + p.dist_m + ' m';
+  var anc = p.anchor && p.anchor.dist_m != null && p.anchor.title ? '；離行程「' + esc(p.anchor.title) + '」約 ' + p.anchor.dist_m + ' m' : '';
+  var web = (p.web_sources || []).map(function (u, i) { return '<a class="lk" href="' + esc(u) + '" target="_blank" rel="noopener">網路來源 ' + (i + 1) + '</a>'; }).join('');
+  var act = '';
+  if (p.added) act = '<div class="okline">' + ic('check') + '已加入 ' + md(p.added.date) + '</div><div class="askact"><button class="btn" data-ask-undo="' + mi + ',' + pi + '">' + ic('undo') + '復原</button></div>';
+  else if (p.skipped) act = '<div class="sub">已略過</div>';
+  else if (canEdit()) act = '<div class="askpick"><select data-ask-day aria-label="加入哪一天">' + days.map(function (d) { return '<option value="' + d + '"' + (d === def ? ' selected' : '') + '>' + md(d) + '（' + wd(d) + '）</option>'; }).join('') + '</select><input type="time" data-ask-time aria-label="時間（選填）" value="' + esc(p.time || '') + '"></div>' +
+    '<div class="askact"><button class="btn primary" data-ask-add="' + mi + ',' + pi + '">' + ic('plus') + '加入行程</button><button class="btn" data-ask-skip="' + mi + ',' + pi + '">略過</button></div>';
+  else act = '<div class="sub">你是唯讀成員，不能加入行程。</div>';
+  return '<div class="card pcard"><div class="row"><span class="mico" aria-hidden="true">' + ic('pin') + '</span><div class="b"><b>' + esc(p.title) + '</b>' +
+    '<div class="sub">' + from + anc + '</div>' + (p.why ? '<div class="sub">' + esc(p.why) + '</div>' : '') + (p.opening_hours ? '<div class="sub">營業時間（OSM 標示）：' + esc(p.opening_hours) + '</div>' : '') +
+    '<div class="sub askver">已確認：這間店在地圖資料裡存在。未確認：店內有沒有你要的商品，請到店確認。</div>' +
+    '<div class="links"><a class="lk" href="' + esc(g) + '" target="_blank" rel="noopener">' + ic('map') + '地圖</a><a class="lk" href="' + esc(p.osm_url) + '" target="_blank" rel="noopener">OpenStreetMap</a>' + web + '</div></div></div><div data-pcard="' + mi + ',' + pi + '">' + act + '</div></div>';
+}
+function askMsgHtml(m, mi) {
+  if (m.role === 'user') return '<div class="amsg me">' + esc(m.text) + '</div>';
+  var h = '<div class="amsg ai' + (m.err ? ' err' : '') + '">' + esc(m.text);
+  if (m.needLoc) h += '<div class="askact"><button class="btn primary" data-ask-loc="allow">' + ic('locate') + '允許定位並重問</button><button class="btn" data-ask-loc="no">改用行程地點</button></div><div class="sub">位置只用這一次，不會儲存。</div>';
+  if (m.usedPlaces && !m.needLoc && !ASK.loc) h += '<div class="askact"><button class="btn" data-ask-loc="allow" data-redo="1">' + ic('locate') + '改用我目前的位置重找</button></div>';
+  if (m.sources && m.sources.length) h += '<div class="links">' + m.sources.map(function (s) { return '<a class="lk" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title.slice(0, 24)) + '</a>'; }).join('') + '</div>';
+  h += '</div>';
+  (m.proposals || []).forEach(function (p, pi) { h += askProposalHtml(p, mi, pi); });
+  return h;
+}
+function openAsk() {
+  if (ASK.tripId !== S.tripId) { ASK.tripId = S.tripId; ASK.msgs = []; ASK.loc = null; ASK.busy = false; }
+  var el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = '<div class="sheet glass glass2 askp" role="dialog" aria-label="AI 詢問"><div class="hd"><span class="mico" aria-hidden="true">' + ic('sparkles') + '</span><span>AI 詢問</span><button class="ib" data-x title="關閉" aria-label="關閉">' + ic('x') + '</button></div>' +
+    '<div class="askbody" id="askbody"></div>' +
+    '<div class="askft"><div class="chips" id="askchips">' + ASK_CHIPS.map(function (c, i) { return '<button type="button" class="chip" data-chip="' + i + '">' + esc(c.length > 26 ? c.slice(0, 25) + '…' : c) + '</button>'; }).join('') + '</div>' +
+    '<div class="sub askpriv">你的問題、行程項目名稱與座標（以及你允許時的約略位置）會傳給 AI 服務商（OpenAI）。AI 只會提議，不會自己改行程。</div>' +
+    '<form class="askin" id="askform"><textarea id="askq" rows="1" maxlength="500" placeholder="例如：飯店附近有拉麵店嗎？" aria-label="問 AI"></textarea><button class="ib send" type="submit" id="asksend" title="送出" aria-label="送出">' + ic('send') + '</button></form></div></div>';
+  document.body.appendChild(el);
+  var body = $('#askbody', el), q = $('#askq', el);
+  var close = function () { document.removeEventListener('keydown', onKey); el.remove(); };
+  var onKey = function (e) { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  el.onclick = function (e) { if (e.target === el) close(); };
+  $('[data-x]', el).onclick = close;
+  var draw = function () {
+    var h = ASK.msgs.length ? ASK.msgs.map(askMsgHtml).join('') : '<div class="empty">' + ic('sparkles') + '<div>問我行程相關的問題，例如附近有什麼店。<br>找到的地點會變成卡片，按「加入行程」才會寫進去。</div></div>';
+    if (ASK.busy) h += '<div class="amsg ai"><span class="spin"></span> 查詢中…（約 10–40 秒）</div>';
+    $('#askchips', el).hidden = ASK.msgs.length > 0; body.innerHTML = h; body.scrollTop = body.scrollHeight; $('#asksend', el).disabled = ASK.busy;
+  };
+  var send = function (text, opts) {
+    opts = opts || {}; text = (text || '').trim(); if (!text || ASK.busy) return;
+    if (!opts.retry) ASK.msgs.push({ role: 'user', text: text });
+    ASK.last = text; ASK.busy = true; draw();
+    var hist = ASK.msgs.filter(function (m) { return !m.err && !m.needLoc; }).slice(0, -1).slice(-6).map(function (m) { return { role: m.role, text: m.text }; });
+    var payload = { question: text, history: hist };
+    if (ASK.loc) payload.loc = ASK.loc; if (opts.noLoc) payload.no_loc = true;
+    api('POST', '/api/trips/' + S.tripId + '/ask', payload).then(function (r) {
+      ASK.busy = false; ASK.msgs.push({ role: 'ai', text: r.answer || '', proposals: r.proposals || [], sources: r.sources || [], needLoc: !!r.need_location, usedPlaces: !!(r.used && r.used.places) }); draw();
+    }).catch(function (e) { ASK.busy = false; if (e.message === 'login') return; ASK.msgs.push({ role: 'ai', text: '問不成：' + e.message, err: true }); draw(); });
+    q.value = ''; q.style.height = '';
+  };
+  $('#askform', el).onsubmit = function (e) { e.preventDefault(); send(q.value); };
+  q.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(q.value); } };
+  q.oninput = function () { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 120) + 'px'; };
+  $('#askchips', el).onclick = function (e) { var b = e.target.closest('[data-chip]'); if (b) send(ASK_CHIPS[Number(b.getAttribute('data-chip'))]); };
+  body.onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var loc = b.getAttribute('data-ask-loc'), add = b.getAttribute('data-ask-add'), skip = b.getAttribute('data-ask-skip'), undo = b.getAttribute('data-ask-undo');
+    if (loc === 'no') { ASK.msgs.forEach(function (m) { m.needLoc = false; }); send(ASK.last, { retry: true, noLoc: true }); }
+    else if (loc === 'allow') {
+      if (!navigator.geolocation) { toast('這個瀏覽器不支援定位，改用行程地點'); ASK.msgs.forEach(function (m) { m.needLoc = false; }); send(ASK.last, { retry: true, noLoc: true }); return; }
+      b.disabled = true;
+      navigator.geolocation.getCurrentPosition(function (pos) { ASK.loc = { lat: pos.coords.latitude, lon: pos.coords.longitude }; ASK.msgs.forEach(function (m) { m.needLoc = false; }); send(ASK.last, { retry: true }); },
+        function () { toast('沒有取得位置，改用行程地點'); ASK.msgs.forEach(function (m) { m.needLoc = false; }); send(ASK.last, { retry: true, noLoc: true }); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+    }
+    else if (add || skip || undo) {
+      var ix = (add || skip || undo).split(',').map(Number), p = ASK.msgs[ix[0]] && ASK.msgs[ix[0]].proposals[ix[1]]; if (!p) return;
+      if (skip) { p.skipped = true; draw(); return; }
+      if (undo) { if (!p.added) return; b.disabled = true; api('DELETE', '/api/items/' + p.added.id).then(function () { p.added = null; draw(); reload(); toast('已復原，行程裡的這筆已刪除'); }).catch(function (er) { b.disabled = false; toast(er.message); }); return; }
+      var box = b.closest('[data-pcard]'), day = $('[data-ask-day]', box), tm = $('[data-ask-time]', box); b.disabled = true;
+      var note = 'AI 建議・來源：OpenStreetMap ' + p.osm_url + (p.web_sources && p.web_sources.length ? '；網路：' + p.web_sources.join(' ') : '') + (p.why ? '\n' + p.why : '') + '\n（店在地圖上存在；店內有沒有特定商品、營業時間請到店確認。）';
+      api('POST', '/api/trips/' + S.tripId + '/items', { kind: p.kind, date: day && day.value || null, time: tm && tm.value || null, title: p.title, place: p.title, address: p.address, lat: p.lat, lon: p.lon, status: 'todo', note: note }).then(function (r) {
+        p.added = { id: r.id, date: day && day.value || '' }; draw(); reload(); toast('已加入行程：' + p.title);
+      }).catch(function (er) { b.disabled = false; toast(er.message); });
+    }
+  };
+  draw(); setTimeout(function () { q.focus(); }, 50);
+}
 function reload() { return api('GET', '/api/trips/' + S.tripId).then(function (d) { S.d = d; render(); }).catch(function (e) { if (e.message !== 'login') toast(e.message); }); }
 function openTrip(id) { S.tripId = id; S.d = null; S.tab = 'plan'; render(); return reload(); }
 function loadTrips() { S.trips = null; render(); return api('GET', '/api/trips').then(function (r) { S.trips = r.trips; render(); }).catch(function () {}); }

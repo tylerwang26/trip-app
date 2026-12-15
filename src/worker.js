@@ -8,10 +8,12 @@
 //   Rows    POST /api/trips/:id/items|expenses, PATCH/DELETE /api/items/:id, /api/expenses/:id
 //   Calc    GET/POST /api/trips/:id/calc (v0.19 calculator history, members; v0.20 optional tax-refund line b.tf -> tf_* columns, migration 0012), DELETE /api/calc/:id (own row or owner)
 //   Receipt POST /api/trips/:id/receipt {image: data URL} (editors; per-user limits; returns the structured guess, stores nothing)
+//   Ask     POST /api/trips/:id/ask {question, loc?, no_loc?, history?} (v0.21; any member may ask, nothing is written; owner/editor add the proposed places through the normal items endpoint)
 //   People  POST /api/trips/:id/members {email, role}, DELETE /api/trips/:id/members/:email   (owner only)
 // Roles: owner (everything) / editor (rows + trip details) / viewer (read).  Secrets: RESEND_API_KEY.  Vars: MAIL_FROM, ADMIN_EMAILS (may create the first trip).
 import APP_HTML from './app.html';
 import { recognize, hasProvider } from './receipt.js';
+import { runAsk, hasAskProvider } from './ask.js';
 
 const DAY = 86400e3, SESSION_MS = 30 * DAY, CODE_MS = 10 * 60e3;
 const MAX_FILE = 25 * 1024 * 1024;
@@ -448,6 +450,20 @@ async function route(req, env) {
       const curs = Array.isArray(b.currencies) ? b.currencies.map((c) => String(c).toUpperCase()).filter((c) => /^[A-Z]{3}$/.test(c)).slice(0, 6) : [];
       try { return json({ ok: true, r: await recognize(env, img, curs) }); }
       catch (e) { console.log('receipt error', e && e.message); return bad('辨識服務暫時失敗，請稍後再試或手動輸入', 502); }
+    }
+    if (sub === 'ask' && m === 'POST') {             // v0.21: AI ask box (src/ask.js).  Only proposes; the browser adds an item through POST /items after a tap.
+      if (!hasAskProvider(env)) return bad('尚未設定 AI 金鑰', 503);
+      const b = await req.json().catch(() => ({})), question = String(b.question || '').trim();
+      if (question.length < 2 || question.length > 500) return bad('請輸入 2–500 字的問題');
+      const hour = new Date().toISOString().slice(0, 13), day = hour.slice(0, 10);
+      if (!(await rate(env, 'ask-h:' + me, hour, 12)) || !(await rate(env, 'ask-d:' + me, day, 40)) || !(await rate(env, 'ask-all', day, 300))) return bad('今天問 AI 的次數用完了，明天再試', 429);
+      const [t, its] = await Promise.all([env.DB.prepare('SELECT name, dest, start_date, end_date FROM trips WHERE id = ?').bind(tid).first(), env.DB.prepare('SELECT id, kind, date, time, title, lat, lon FROM items WHERE trip_id = ? ORDER BY date, time').bind(tid).all()]);
+      const la = Number(b.loc && b.loc.lat), lo = Number(b.loc && b.loc.lon), hasLoc = b.loc && isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180;
+      const ctx = { trip: t, items: its.results, today: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), question, noLoc: !!b.no_loc,
+        loc: hasLoc ? { lat: Math.round(la * 1000) / 1000, lon: Math.round(lo * 1000) / 1000 } : null,           // rounded to ~100 m, never stored
+        history: Array.isArray(b.history) ? b.history.slice(-6).map((h) => ({ role: h && h.role, text: str(h && h.text, 1200) })) : [] };
+      try { return json({ ok: true, role, ...(await runAsk(env, ctx)) }); }
+      catch (e) { console.log('ask error', e && e.message); return bad(e && e.timeout ? 'AI 想太久了，請換個問法再試一次' : 'AI 服務暫時失敗，請稍後再試', 502); }
     }
     if (sub === 'legmode' && m === 'PUT') {                    // the mode chosen for a suggested connector (mode = '' clears it back to the automatic guess)
       if (!canEdit(role)) return bad('forbidden', 403);
