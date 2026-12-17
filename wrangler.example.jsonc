@@ -13,6 +13,8 @@
   "ai": { "binding": "AI" },          // v0.19: Workers AI = keyless fallback for receipt recognition (OPENAI_API_KEY / GOOGLE_API_KEY / ANTHROPIC_API_KEY win when set)
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "trip-app-files" }],
   "vars": {
+    // 2026-12-16 匯入／發票辨識改用較強的視覺模型（同一張測試單：gpt-5.4-mini 11/14 項正確，gpt-6.1-terra 14/14）；移除這行就退回「最新 gpt-N-mini」
+    "AI_MODEL_OPENAI": "gpt-6.1-terra",
     "MAIL_FROM": "Trip <noreply@your-domain.example>",
     "ADMIN_EMAILS": "you@example.com"
   }

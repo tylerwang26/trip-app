@@ -1,5 +1,7 @@
 // Unit tests for src/ask.js (node scripts/test.mjs).  No network: the model and Overpass are injected.
 import assert from 'node:assert/strict';
+import { itemsNeedingEstimate, daysNeedingLines, cleanDayLines, cleanItemLines, nightsOf, estimateItems, estimateDive, isDiveItem, diveDays } from '../src/budget.js';
+import { imageSize, pickCandidates, researchItem } from '../src/enrich.js';
 import { parseDateRaw, normalizeRow, normalizeRows, geocodeRows, runExtract } from '../src/extract.js';
 import { autoProposals, geocodeProposal, nominatimUrl, nominatimToElements, buildQuery, parsePlaces, makeProposal, runAsk, distM, MAX_PROPOSALS } from '../src/ask.js';
 
@@ -162,3 +164,86 @@ await t('runExtract: model JSON -> validated rows; bad JSON retried once; not-tr
   assert.equal(r2.rows.length, 0); assert.equal(r2.problem, 'not_travel');
 });
 console.log(n + ' tests passed');
+
+// ---- v0.24 2026-12-16: trip without dates, 6/18-6/21 from the person's own words, weekday decides the year ----
+await t('v0.24 parseDateRaw: no trip dates -> next occurrence of the date, weekday picks the year, always flagged', () => {
+  const none = { name: 'x', start_date: null, end_date: null }, today = '2026-12-16';
+  assert.deepEqual(parseDateRaw('6月18日 週五', none, { today }), { date: '2027-06-18', flag: 'year_from_weekday' });
+  assert.deepEqual(parseDateRaw('6 月 21 日 週一', none, { today }), { date: '2027-06-21', flag: 'year_from_weekday' });
+  assert.deepEqual(parseDateRaw('6/18', none, { today }), { date: '2027-06-18', flag: 'year_guessed' });
+  assert.equal(parseDateRaw('12/15', none, { today }).date, '2027-12-15');           // already past this year -> next year
+  assert.equal(parseDateRaw('12/20', none, { today }).date, '2026-12-20');
+  assert.equal(parseDateRaw('6月18日 週四', none, { today }).flag, 'year_missing');   // the printed weekday never fits within 3 years -> leave empty
+  assert.equal(parseDateRaw('6/18', none).flag, 'year_missing');                      // without "today" nothing is guessed (old behaviour)
+});
+await t('v0.24 normalizeRow: "6/18-6/21" is split into start and end', () => {
+  const none = { name: 'x', start_date: null, end_date: null };
+  const r = normalizeRow({ kind: 'sight', title: '沖繩慶良間潛水', date_raw: '6/18-6/21' }, none, '2026-12-16');
+  assert.equal(r.date, '2027-06-18'); assert.equal(r.end_date, '2027-06-21'); assert.ok(r.flags.includes('year_guessed'));
+  const h = normalizeRow({ kind: 'hotel', title: 'H', date_raw: '6月18日', end_date_raw: '6月21日' }, none, '2026-12-16');
+  assert.equal(h.date, '2027-06-18'); assert.equal(h.end_date, '2027-06-21');
+});
+await t('v0.24 runExtract: note reaches the prompt; empty answer on an image is retried once', async () => {
+  const calls = [], answers = ['{"items":[],"problem":"not_travel"}', '{"items":[{"kind":"flight","title":"台北→沖繩","date_raw":"6月18日 週五","time":"18:05"}]}'];
+  const r = await runExtract({}, { trip: { name: 'n', dest: '', start_date: null, end_date: null }, items: [], today: '2026-12-16', name: 'a.png', text: '', note: '6/18-6/21 要來安排沖繩慶良間潛水', images: ['data:image/jpeg;base64,AAAA'] },
+    { callModel: async (a) => { calls.push(a); return { text: answers[calls.length - 1], provider: 'mock', model: 'm' }; }, geocode: async () => [] });
+  assert.equal(calls.length, 2); assert.ok(calls[0].text.includes('慶良間潛水')); assert.equal(r.rows.length, 1); assert.equal(r.rows[0].date, '2027-06-18');
+});
+
+// ---- v0.26 2026-12-16: web research after an import ----
+await t('v0.26 imageSize: PNG / JPEG / WebP dimensions from the first bytes', () => {
+  const png = new Uint8Array(32); png.set([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 7, 0x80, 0, 0, 4, 0x38]);
+  assert.deepEqual(imageSize(png), { w: 1920, h: 1080 });
+  const jpg = new Uint8Array(40); jpg.set([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 4, 0x38, 7, 0x80]);
+  assert.deepEqual(imageSize(jpg), { w: 1920, h: 1080 });
+  assert.equal(imageSize(new Uint8Array(10)), null);
+});
+await t('v0.26 pickCandidates: old / undated blogs and non-https links are dropped, Chinese titles first', () => {
+  const r = pickCandidates({ links: [
+    { t: 'Official', u: 'https://hotel.example.com/', k: 'web' }, { t: 'old', u: 'https://a.example.com/1', k: 'blog', year: 2021 },
+    { t: 'English post', u: 'https://b.example.com/2', k: 'blog', year: 2025 }, { t: '住宿心得', u: 'https://c.example.com/3', k: 'blog', year: 2026, by: '痞客邦' },
+    { t: 'nodate', u: 'https://d.example.com/4', k: 'blog' }, { t: 'http', u: 'http://e.example.com/5', k: 'blog', year: 2026 }, { t: 'dup', u: 'https://hotel.example.com/', k: 'web' }], image: { url: 'https://img.example.com/a.jpg' } }, 2026);
+  assert.equal(r.web.length, 1); assert.deepEqual(r.blog.map((x) => x.u), ['https://c.example.com/3', 'https://b.example.com/2']); assert.equal(r.blog[0].by, '痞客邦（2026）'); assert.equal(r.image, 'https://img.example.com/a.jpg');
+});
+await t('v0.26 researchItem: only links that open (and a big enough exterior photo) are kept', async () => {
+  const model = JSON.stringify({ links: [{ t: 'ok', u: 'https://ok.example.com/', k: 'web' }, { t: 'dead', u: 'https://dead.example.com/', k: 'web' }, { t: '好文', u: 'https://blog.example.com/p', k: 'blog', year: 2025 }], image: { url: 'https://img.example.com/small.jpg' } });
+  const png = (w) => { const b = new Uint8Array(32); b.set([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, w >> 8, w & 255, 0, 0, 4, 0]); return b; };
+  const mk = (w) => async (u) => u.includes('dead') ? { status: 404, body: null } : u.includes('img.') ? new Response(png(w), { headers: { 'content-type': 'image/png' } }) : { status: 200, body: null };
+  const deps = (w) => ({ today: '2026-12-16', callModel: async () => ({ output: [{ type: 'message', content: [{ text: model }] }] }), fetch: mk(w) });
+  const hotel = { kind: 'hotel', title: 'H' };
+  const a = await researchItem({}, hotel, { dest: '那霸' }, deps(1920)); assert.deepEqual(a.links.map((x) => x.u), ['https://ok.example.com/', 'https://blog.example.com/p']); assert.equal(a.image, 'https://img.example.com/small.jpg');
+  const b = await researchItem({}, hotel, { dest: '那霸' }, deps(640)); assert.equal(b.image, null);
+  const c = await researchItem({}, { kind: 'spot', title: 'S' }, { dest: '那霸' }, deps(1920)); assert.equal(c.image, 'https://img.example.com/small.jpg');          // v0.31: every kind may get a photo
+});
+
+// ---- v0.38 2026-12-16: trip budget ----
+await t('v0.38 budget: what needs an estimate (costs the person gave are kept, echoes and meals are skipped)', () => {
+  const its = [{ id: 'a', kind: 'hotel', title: 'H', date: '2027-01-14', end_date: '2027-01-17', cost: null }, { id: 'b', kind: 'flight', title: 'F', cost: 12000 }, { id: 'c', kind: 'event', title: '入住 H' }, { id: 'd', kind: 'meal', title: '午餐' }, { id: 'e', kind: 'spot', title: '白川鄉', cost: 0 }, { id: 'f', kind: 'doc', title: '護照' }];
+  assert.deepEqual(itemsNeedingEstimate(its).map((x) => x.id), ['a', 'e']); assert.equal(nightsOf(its[0]), 3);
+  const rows = daysNeedingLines({ start_date: '2027-01-14', end_date: '2027-01-15' }, [{ id: 'm', kind: 'meal', title: '晚餐', date: '2027-01-14', cost: 3000 }, { id: 'x', kind: 'transport', title: '特急', date: '2027-01-15' }]);
+  assert.deepEqual(rows.map((r) => r.day + ':' + r.need.join('+')), ['2027-01-14:交通', '2027-01-15:餐飲+交通']); assert.deepEqual(rows[1].separate, ['特急']);
+});
+await t('v0.38 budget: model output is validated (bad amounts / unknown ids dropped)', () => {
+  const rows = [{ day: '2027-01-14', need: ['餐飲', '交通'] }];
+  const l = cleanDayLines({ currency: 'jpy', days: [{ day: '2027-01-14', 餐飲: { per_person: 4800.4, basis: '依過去旅程' }, 交通: { amount: -5 } }, { day: '2030-01-01', 餐飲: { amount: 1 } }] }, rows, 'TWD', 5);
+  assert.deepEqual(l, [{ day: '2027-01-14', cat: '餐飲', amount: 24002, currency: 'JPY', basis: '依過去旅程', kind: 'habit' }]);
+  const i = cleanItemLines({ items: [{ id: 'a', unit_price: 18544, currency: 'JPY', basis: 'x', src: 'https://t.example.com/p', kind: 'agency' }, { id: 'zz', amount: 5 }, { id: 'a', amount: 7 }] }, [{ id: 'a', kind: 'hotel', title: 'H', date: '2027-01-14', end_date: '2027-01-16' }], 'TWD', 5);
+  assert.equal(i.length, 1); assert.equal(i[0].amount, 18544 * 2 * 3); assert.equal(i[0].cat, '住宿'); assert.equal(i[0].kind, 'agency');
+});
+await t('v0.38 budget: an agency quote whose page does not open is demoted to a typical price', async () => {
+  const model = JSON.stringify({ items: [{ id: 'a', unit_price: 90000, currency: 'JPY', basis: '報價', src: 'https://dead.example.com/q', kind: 'agency' }] });
+  const r = await estimateItems({}, { currency: 'TWD', fx: '{"JPY":0.21}', travelers: 2, name: 'n', dest: 'd' }, [{ id: 'a', kind: 'hotel', title: 'H', date: '2027-01-14' }], { today: '2026-12-16', callModel: async () => ({ output: [{ type: 'message', content: [{ text: model }] }] }), fetch: async () => ({ status: 404, body: null }) });
+  assert.equal(r[0].kind, 'typical'); assert.equal(r[0].src, '');
+});
+
+await t('v0.39 dive: detection, dive days, source-checked pricing (4 tanks by marginal price, fee claims need the number on the page)', async () => {
+  assert.ok(isDiveItem({ kind: 'event', title: '慶良間潛水' })); assert.ok(!isDiveItem({ kind: 'event', title: '浮潛體驗' })); assert.ok(!isDiveItem({ kind: 'meal', title: '潛水後午餐' }));
+  assert.equal(diveDays({ title: '慶良間潛水', date: '2027-06-18', end_date: '2027-06-21' }), 2); assert.equal(diveDays({ title: '潛水 3 天', date: '2027-06-18', end_date: '2027-06-21' }), 3);
+  const pages = { 'https://s.example.com/p': '2ダイブ 24,500円 3ダイブ 28,500円', 'https://v.example.com/t': '美ら島税 お一人1回100円です' };
+  const fetchFn = async (u) => (pages[u] ? { ok: true, status: 200, text: async () => pages[u], body: null } : { ok: false, status: 404, text: async () => '' });
+  const answers = [{ fees: [{ label: '美ら島税', currency: 'JPY', unit: 100, per: 'person_trip', quote: '', src: 'https://v.example.com/t', basis: '村公所' }, { label: '偽', currency: 'JPY', unit: 999, per: 'person_trip', src: 'https://v.example.com/t', basis: 'x' }], boat: [], tip: [] }, { shops: [{ shop: 'A', currency: 'JPY', tiers: [{ tanks: 2, price: 24500 }, { tanks: 3, price: 28500 }], boat_included: true, src: 'https://s.example.com/p' }] }];
+  let n = 0; const r = await estimateDive({}, { currency: 'TWD', fx: '{"JPY":0.21}', travelers: 2, name: 'n', dest: 'd' }, { id: 'x', kind: 'event', title: '潛水', date: '2027-06-18', end_date: '2027-06-21' }, { today: '2026-12-16', fetch: fetchFn, callModel: async () => ({ output: [{ type: 'message', content: [{ text: JSON.stringify(answers[n++ % 2]) }] }] }) });
+  const by = (s) => r.find((l) => l.label.includes(s));
+  assert.equal(by('美ら島税').kind, 'source'); assert.equal(by('美ら島税').amount, 100 * 2); assert.equal(by('偽').kind, 'typical');
+  assert.equal(by('潛水費').amount, (28500 + 4000) * 2 * 2); assert.equal(by('潛水費').kind, 'source');
+});

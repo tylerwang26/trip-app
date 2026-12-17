@@ -226,7 +226,7 @@ function textOf(out) {
   return { text: texts.join('\n').trim(), cites };
 }
 
-async function callResponses(env, body, ms) {
+export async function callResponses(env, body, ms) {
   const r = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OPENAI_API_KEY }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms || 40000) });
   if (!r.ok) { const e = new Error('OpenAI ' + r.status + ' ' + String(await r.text().catch(() => '')).slice(0, 200)); e.status = r.status; throw e; }
   return r.json();

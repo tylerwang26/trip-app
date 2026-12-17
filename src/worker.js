@@ -16,6 +16,8 @@ import APP_HTML from './app.html';
 import { recognize, hasProvider } from './receipt.js';
 import { runAsk, hasAskProvider } from './ask.js';
 import { runExtract } from './extract.js';
+import { researchItem } from './enrich.js';
+import { estimateDays, estimateItems, estimateDive, isDiveItem, pastHabits, daysNeedingLines, itemsNeedingEstimate } from './budget.js';
 
 const DAY = 86400e3, SESSION_MS = 30 * DAY, CODE_MS = 10 * 60e3;
 const MAX_FILE = 25 * 1024 * 1024;
@@ -159,6 +161,7 @@ function cleanTrip(b, partial = false) {
   put('name', str(b.name, 80).trim()); put('dest', str(b.dest, 80)); put('start_date', dateOrNull(b.start_date)); put('end_date', dateOrNull(b.end_date));
   put('currency', str(b.currency, 6).toUpperCase() || 'TWD'); put('note', str(b.note, 4000));
   put('travelers', Math.max(1, Math.min(50, Math.round(num(b.travelers) || 1))));
+  if (partial && b.sug_done !== undefined) o.sug_done = JSON.stringify((Array.isArray(b.sug_done) ? b.sug_done : []).map((x) => str(x, 40)).slice(0, 20));      // v0.26: suggestion groups already auto-added
   if (!partial || b.fx !== undefined) {
     let fx = b.fx; if (typeof fx === 'string') { try { fx = JSON.parse(fx); } catch { fx = {}; } }
     const clean = {}; for (const [k, v] of Object.entries(fx && typeof fx === 'object' ? fx : {})) if (/^[A-Z]{3}$/.test(k) && num(v) > 0) clean[k] = num(v);
@@ -366,7 +369,7 @@ async function route(req, env) {
 
   // ---- trips ----
   if (p === '/api/trips' && m === 'GET') {
-    const r = await env.DB.prepare('SELECT t.id, t.name, t.dest, t.start_date, t.end_date, t.travelers, tm.role FROM trips t JOIN trip_members tm ON tm.trip_id = t.id WHERE tm.email = ? ORDER BY t.start_date DESC').bind(me).all();
+    const r = await env.DB.prepare(`SELECT id, name, dest, start_date, end_date, travelers, role, cover, n_items, (h LIKE '%潛水%' OR h LIKE '%浮潛%' OR h LIKE '%scuba%' OR h LIKE '%diving%' OR h LIKE '%dive%') AS dive FROM (SELECT t.id, t.name, t.dest, t.start_date, t.end_date, t.travelers, tm.role, (SELECT COALESCE(i.image_url, '/api/files/' || i.image_id) FROM items i WHERE i.trip_id = t.id AND (i.image_url IS NOT NULL OR i.image_id IS NOT NULL) ORDER BY (i.kind = 'hotel') DESC, i.date LIMIT 1) AS cover, (SELECT COUNT(*) FROM items i WHERE i.trip_id = t.id AND i.kind NOT IN ('doc', 'todo')) AS n_items, (t.name || ' ' || t.dest || ' ' || t.note || ' ' || IFNULL((SELECT group_concat(i.title, ' ') FROM items i WHERE i.trip_id = t.id), '')) AS h FROM trips t JOIN trip_members tm ON tm.trip_id = t.id WHERE tm.email = ?) ORDER BY start_date DESC`).bind(me).all();
     return json({ ok: true, trips: r.results });
   }
   if (p === '/api/trips' && m === 'POST') {
@@ -383,15 +386,16 @@ async function route(req, env) {
     const tid = mm[1], sub = mm[2] || '', role = await roleOf(env, tid, me);
     if (!role) return bad('not found', 404);
     if (sub === '' && m === 'GET') {
-      const [t, items, exps, mem, files, lm] = await Promise.all([
+      const [t, items, exps, mem, files, lm, bud] = await Promise.all([
         env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(tid).first(),
         env.DB.prepare('SELECT * FROM items WHERE trip_id = ? ORDER BY date, time, title').bind(tid).all(),
         env.DB.prepare('SELECT * FROM expenses WHERE trip_id = ? ORDER BY date, updated_at').bind(tid).all(),
         env.DB.prepare('SELECT email, role FROM trip_members WHERE trip_id = ? ORDER BY added_at').bind(tid).all(),
         env.DB.prepare('SELECT id, name, mime, size, note, created_by, created_at FROM files WHERE trip_id = ? ORDER BY created_at, name').bind(tid).all(),
-        env.DB.prepare('SELECT leg_key, mode FROM leg_modes WHERE trip_id = ?').bind(tid).all()]);
+        env.DB.prepare('SELECT leg_key, mode FROM leg_modes WHERE trip_id = ?').bind(tid).all(),
+        env.DB.prepare('SELECT * FROM budget_lines WHERE trip_id = ? ORDER BY day, cat').bind(tid).all()]);
       if (t) { delete t.route_token; delete t.cal_token; }
-      return json({ ok: true, role, me, trip: t, items: items.results, expenses: exps.results, members: mem.results, files: files.results, legmodes: Object.fromEntries(lm.results.map((x) => [x.leg_key, x.mode])) });
+      return json({ ok: true, role, me, trip: t, items: items.results, expenses: exps.results, members: mem.results, files: files.results, legmodes: Object.fromEntries(lm.results.map((x) => [x.leg_key, x.mode])), budget: bud.results });
     }
     if (sub === '' && m === 'PATCH') {
       if (!canEdit(role)) return bad('forbidden', 403);
@@ -478,17 +482,53 @@ async function route(req, env) {
       try { return json({ ok: true, role, ...(await runAsk(env, ctx)) }); }
       catch (e) { console.log('ask error', e && e.message); return bad(e && e.timeout ? 'AI 想太久了，請換個問法再試一次' : 'AI 服務暫時失敗，請稍後再試', 502); }
     }
+    if (sub === 'budget' && m === 'POST') {          // v0.38: estimate the missing parts of the budget (client calls it in small steps: mode day, then mode items with <= 5 ids)
+      if (!canEdit(role)) return bad('forbidden', 403);
+      if (!hasAskProvider(env)) return bad('尚未設定 AI 金鑰', 503);
+      if (!(await rate(env, 'bud-h:' + me, Math.floor(Date.now() / 3600e3), 40))) return bad('估價太頻繁，請稍後再試', 429);
+      const b = await req.json().catch(() => ({}));
+      const trip = await env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(tid).first(), its = (await env.DB.prepare('SELECT * FROM items WHERE trip_id = ?').bind(tid).all()).results, now = Date.now();
+      const put = async (l) => env.DB.prepare('INSERT INTO budget_lines (id, trip_id, item_id, day, cat, label, amount, currency, basis, src, kind, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(hex(8), tid, l.item_id || null, l.day || null, l.cat, l.label || l.cat, l.amount, l.currency, l.basis || '', l.src || '', l.kind || 'typical', now).run();
+      try {
+        if (b.mode === 'day') {
+          const rows = daysNeedingLines(trip, its.filter((i) => !(i.kind === 'doc' || i.kind === 'todo')));
+          const keep = new Set((await env.DB.prepare("SELECT day, cat FROM budget_lines WHERE trip_id = ? AND item_id IS NULL AND kind = 'manual'").bind(tid).all()).results.map((x) => x.day + '|' + x.cat));
+          const todo = rows.map((r) => ({ ...r, need: r.need.filter((c) => !keep.has(r.day + '|' + c)) })).filter((r) => r.need.length).slice(0, 14);
+          if (!todo.length) return json({ ok: true, lines: 0 });
+          const lines = await estimateDays(env, trip, todo, await pastHabits(env, me, tid));
+          for (const r of todo) await env.DB.prepare("DELETE FROM budget_lines WHERE trip_id = ? AND item_id IS NULL AND day = ? AND kind != 'manual'").bind(tid, r.day).run();
+          for (const l of lines) await put({ ...l, label: l.cat === '餐飲' ? '當天餐飲' : '當天市區交通' });
+          return json({ ok: true, lines: lines.length });
+        }
+        if (b.mode === 'items') {
+          const ids = new Set((Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 3));
+          const todo = itemsNeedingEstimate(its).filter((i) => ids.has(i.id));
+          if (!todo.length) return json({ ok: true, lines: 0 });
+          const lines = await estimateItems(env, trip, todo);
+          for (const l of lines) { await env.DB.prepare("DELETE FROM budget_lines WHERE trip_id = ? AND item_id = ? AND kind != 'manual'").bind(tid, l.item_id).run(); await put(l); }
+          return json({ ok: true, lines: lines.length });
+        }
+        if (b.mode === 'dive') {
+          const it = its.find((i) => i.id === String(b.id) && isDiveItem(i)); if (!it) return json({ ok: true, lines: 0 });
+          const lines = await estimateDive(env, trip, it);
+          await env.DB.prepare("DELETE FROM budget_lines WHERE trip_id = ? AND item_id = ? AND kind != 'manual'").bind(tid, it.id).run();
+          for (const l of lines) await put(l);
+          return json({ ok: true, lines: lines.length });
+        }
+        return bad('mode?');
+      } catch (e) { console.log('budget failed', String(e && e.message).slice(0, 200)); return json({ ok: true, lines: 0, failed: true }); }
+    }
     if (sub === 'extract' && m === 'POST') {          // v0.22: 匯入圖片／PDF -> preview rows.  Files are processed in memory only.
       if (!canEdit(role)) return bad('forbidden', 403);
       if (!hasProvider(env)) return bad('尚未設定辨識金鑰', 503);
       const len = Number(req.headers.get('content-length') || 0); if (len > 4.6 * 1024 * 1024) return bad('檔案內容太大，請少選幾頁或縮小照片', 413);
       const b = await req.json().catch(() => ({})), text = typeof b.text === 'string' ? b.text.slice(0, 24000) : '';
       const images = (Array.isArray(b.images) ? b.images : []).slice(0, 6).map(String).filter((u) => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 3.6 * 1024 * 1024);
-      if (text.trim().length < 20 && !images.length) return bad('沒有可讀的內容（請用 JPG／PNG／WebP 照片或 PDF）');
+      if (text.trim().length < 6 && !images.length) return bad('沒有可讀的內容（請用 JPG／PNG／WebP 照片或 PDF）');
       const hour = new Date().toISOString().slice(0, 13), day = hour.slice(0, 10);
       if (!(await rate(env, 'imp-h:' + me, hour, 12)) || !(await rate(env, 'imp-d:' + me, day, 40)) || !(await rate(env, 'imp-all', day, 250))) return bad('今天匯入的次數用完了，明天再試或手動輸入', 429);
       const [t, its] = await Promise.all([env.DB.prepare('SELECT name, dest, start_date, end_date FROM trips WHERE id = ?').bind(tid).first(), env.DB.prepare('SELECT id, kind, date, lat, lon FROM items WHERE trip_id = ?').bind(tid).all()]);
-      const ctx = { trip: t, items: its.results, today: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), name: str(b.name, 80).replace(/[\u0000-\u001f"]/g, ' ') || '檔案', text: text.trim() || '', images: text.trim().length >= 20 ? [] : images };
+      const ctx = { trip: t, items: its.results, today: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), note: typeof b.note === 'string' ? b.note.replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').replace(/"""/g, '"').trim().slice(0, 1500) : '', name: str(b.name, 80).replace(/[\u0000-\u001f"]/g, ' ') || '檔案', text: text.trim() || '', images: text.trim().length >= 20 ? [] : images };
       const NL = String.fromCharCode(10), { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder();
       const send = (o) => w.write(enc.encode(JSON.stringify(o) + NL)).catch(() => {});
       const ka = setInterval(() => { send({ t: 'ping' }); }, 4000);
@@ -562,6 +602,40 @@ async function route(req, env) {
     const role = await roleOf(env, c.trip_id, me); if (!role) return bad('not found', 404);
     if (c.created_by !== me && role !== 'owner') return bad('只能刪除自己的紀錄', 403);
     await env.DB.prepare('DELETE FROM calc_history WHERE id = ?').bind(mm[1]).run(); return json({ ok: true });
+  }
+  if ((mm = p.match(/^\/api\/budget\/([a-f0-9]{16})$/)) && (m === 'PATCH' || m === 'DELETE')) {          // v0.38: edit / remove one budget line (an edited line becomes 'manual' and is never re-estimated)
+    const ln = await env.DB.prepare('SELECT * FROM budget_lines WHERE id = ?').bind(mm[1]).first(); if (!ln) return bad('not found', 404);
+    if (!canEdit(await roleOf(env, ln.trip_id, me))) return bad('forbidden', 403);
+    if (m === 'DELETE') { await env.DB.prepare('DELETE FROM budget_lines WHERE id = ?').bind(ln.id).run(); return json({ ok: true }); }
+    const b = await req.json().catch(() => ({})), amt = Number(b.amount); if (!(amt >= 0 && amt <= 1e8)) return bad('金額不正確');
+    await env.DB.prepare("UPDATE budget_lines SET amount = ?, kind = 'manual', basis = '你自己改的', src = '', updated_at = ? WHERE id = ?").bind(Math.round(amt), Date.now(), ln.id).run(); return json({ ok: true });
+  }
+  // ---- v0.26: research one item on the web (blogger links, hotel exterior photo) and merge the verified result into it ----
+  if ((mm = p.match(/^\/api\/items\/([a-f0-9]{16})\/enrich$/)) && m === 'POST') {
+    const it = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(mm[1]).first(); if (!it) return bad('not found', 404);
+    const role = await roleOf(env, it.trip_id, me); if (!canEdit(role)) return bad('forbidden', 403);
+    if (!['hotel', 'spot', 'meal', 'event'].includes(it.kind)) return json({ ok: true, links: 0, image: false });
+    if (!hasAskProvider(env)) return bad('尚未設定 AI 金鑰', 503);
+    if (!(await rate(env, 'enr-h:' + me, Math.floor(Date.now() / 3600e3), 60))) return bad('整理太頻繁，請稍後再試', 429);
+    const trip = await env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(it.trip_id).first();
+    let r; try { r = await researchItem(env, it, trip || {}); } catch (e) { console.log('enrich failed', String(e && e.message).slice(0, 200)); await env.DB.prepare('UPDATE items SET enriched_at = ? WHERE id = ?').bind(Date.now(), it.id).run(); return json({ ok: true, links: 0, image: false, failed: true }); }
+    let old = []; try { old = JSON.parse(it.links || '[]'); } catch { /* ignore */ }
+    const have = new Set(old.map((x) => x && x.u)), add = r.links.filter((x) => !have.has(x.u));
+    const o = { enriched_at: Date.now() };
+    if (add.length) o.links = cleanLinks([...old, ...add]);
+    if (r.image && !it.image_id && !it.image_url) o.image_url = r.image;
+    if (!it.image_id && !it.image_url && !o.image_url) {            // v0.36: "入住 X" / "午餐：Y" rows usually repeat another row of the same trip (the hotel / the restaurant): borrow its photo
+      const norm = (s) => String(s || '').replace(/[（(].*?[）)]/g, ' ').replace(/^(入住|退房|午餐|晚餐|早餐|前往|抵達)[：:・\s]*/, '').replace(/\s+/g, '').toLowerCase();
+      const mine = norm(it.title);
+      if (mine.length >= 4) {
+        const sib = (await env.DB.prepare("SELECT title, place, image_url, image_id FROM items WHERE trip_id = ? AND id != ? AND (image_url IS NOT NULL OR image_id IS NOT NULL)").bind(it.trip_id, it.id).all()).results
+          .find((x) => [norm(x.title), norm(x.place)].some((n) => n.length >= 4 && (n.includes(mine) || mine.includes(n))));
+        if (sib) { if (sib.image_url) o.image_url = sib.image_url; else o.image_id = sib.image_id; }
+      }
+    }
+    const ks = Object.keys(o);
+    await env.DB.prepare(`UPDATE items SET ${ks.map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...ks.map((k) => o[k]), it.id).run();
+    return json({ ok: true, links: add.length, image: !!o.image_url });
   }
   // ---- single rows: the row's own trip decides the role ----
   if ((mm = p.match(/^\/api\/(items|expenses)\/([a-f0-9]{16})$/))) {
